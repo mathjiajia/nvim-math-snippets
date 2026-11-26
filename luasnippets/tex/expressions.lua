@@ -3,7 +3,6 @@ local tex = require("math-snippets.latex")
 local not_after_backslash = require("luasnip.extras.conditions.expand").trigger_not_preceded_by("\\")
 
 local math_opts = { condition = tex.in_math, show_condition = tex.in_math }
--- Commands typed without their backslash must not expand after an existing one.
 local command_opts = { condition = not_after_backslash * tex.in_math, show_condition = tex.in_math }
 
 local brackets = {
@@ -17,15 +16,14 @@ local brackets = {
 	v = { "\\Vert", "\\Vert" }
 }
 
--- Visual-selection helper adapted from ejmastnak.
 ---@param _      string[]
----@param parent table    LuaSnip node whose snippet environment holds LS_SELECT_RAW
+---@param parent table
 local function get_visual(_, parent)
 	local selection = parent.snippet.env.LS_SELECT_RAW
 	return sn(nil, i(1, selection))
 end
 
----@param side 1 | 2 Opening or closing delimiter
+---@param side 1 | 2
 ---@return fun(_: string[], snip: table): string
 local function bracket(side)
 	return function (_, snip)
@@ -33,9 +31,9 @@ local function bracket(side)
 	end
 end
 
----@param trig     string Trigger prefix; the delimiter letter is captured after it
+---@param trig     string
 ---@param name     string
----@param template string fmta template with four slots: open, content, close, exit
+---@param template string
 local function bracket_snippet(trig, name, template)
 	return s({
 		trig = trig .. "([aAbBcmpv])",
@@ -50,7 +48,7 @@ local function bracket_snippet(trig, name, template)
 end
 
 ---@param trig string
----@param cmd  string Command name without backslash
+---@param cmd  string
 ---@param desc string
 local function sequence_snippet(trig, cmd, desc)
 	return s({
@@ -66,34 +64,33 @@ local function sequence_snippet(trig, cmd, desc)
 end
 
 ---@param _    string[]
----@param snip table    LuaSnip snippet with captures: group, degree, space
+---@param snip table
 ---@return string
 local function cohomology_prefix(_, snip)
 	local captures = snip.captures
 	return captures[1] .. "^{" .. captures[2] .. "}(" .. captures[3] .. ","
 end
 
----@param trig   string  Lua pattern with three captures
----@param name   string
----@param length integer Bound on the trigger length
-local function cohomology_snippet(trig, name, length)
+---@param trig    string
+---@param name    string
+---@param max_len integer
+local function cohomology_snippet(trig, name, max_len)
 	return s(
-		{ trig = trig, name = name, trigEngine = pattern, trigEngineOpts = { max_len = length }, hidden = true },
+		{ trig = trig, name = name, trigEngine = pattern, trigEngineOpts = { max_len = max_len }, hidden = true },
 		fmta([[<><>)]], { f(cohomology_prefix), i(1) }), math_opts
 	)
 end
 
--- A command whose trigger is its own name, typed without the backslash, is
--- hidden from completion and must not expand after an existing backslash.
----@param context      table    LuaSnip context with at least `trig`
----@param cmd          string   Command including its backslash
----@param optional_arg boolean? Offer an optional `[...]` argument first
-local function single_command_snippet(context, cmd, optional_arg)
+---@param context      table
+---@param command      string
+---@param optional_arg boolean?
+local function single_command_snippet(context, command, optional_arg)
+	local cmd = "\\" .. command
 	context.desc = context.desc or cmd
 	context.name = context.name or context.desc
 	context.docstring = context.docstring or (cmd .. (optional_arg and "[(<1>)?]{<2>}<0>" or "{<1>}<0>"))
 	local opts = math_opts
-	if cmd:sub(2, #context.trig + 1) == context.trig then
+	if vim.startswith(command, context.trig) then
 		context.hidden = true
 		opts = command_opts
 	end
@@ -104,7 +101,7 @@ end
 ---@param _      string[]
 ---@param parent table
 ---@param _      any
----@param prefix string   Command with its opening brace
+---@param prefix string
 local function generate_postfix_dynamicnode(_, parent, _, prefix)
 	local capture = parent.snippet.env.POSTFIX_MATCH
 	local content = #capture > 0 and t(capture) or i(1, parent.snippet.env.LS_SELECT_RAW)
@@ -112,7 +109,7 @@ local function generate_postfix_dynamicnode(_, parent, _, prefix)
 end
 
 ---@param trig        string
----@param command     string   Command name without backslash
+---@param command     string
 ---@param description string
 ---@param priority    integer?
 local function postfix_snippet(trig, command, description, priority)
@@ -139,7 +136,6 @@ local snips = {
 }
 
 local autosnips = {
-	-- Fractions and binomials.
 	s(
 		{ trig = "//", name = "fraction", desc = "fraction (general)" },
 		fmta([[\frac{<>}{<>}<>]], { d(1, get_visual), i(2), i(0) }), math_opts
@@ -150,7 +146,6 @@ local autosnips = {
 		math_opts
 	),
 
-	-- Integrals and limits.
 	s(
 		{ trig = "dint", name = "integral", desc = "Insert integral notation.", hidden = true },
 		fmta([[\int_{<>}^{<>} <>]], { i(1, "-\\infty"), i(2, "\\infty"), i(0) }), math_opts
@@ -166,7 +161,6 @@ local autosnips = {
 		command_opts
 	),
 
-	-- Sequences and cohomology.
 	cohomology_snippet("([hH])_(%d)(%u)", "cohomology-d", 4),
 
 	s(
@@ -194,7 +188,6 @@ local autosnips = {
 		fmta([[<>_{<>}, \dots, <>_{<>}]], { i(1, "a"), i(2, "1"), rep(1), i(3, "n") }), math_opts
 	),
 
-	-- Delimiters and set-builder notation.
 	bracket_snippet("bk", "brackets", [[<> <><><>]]),
 	bracket_snippet("lr", "left right", [[\left<> <>\right<><>]]),
 
@@ -204,7 +197,6 @@ local autosnips = {
 	)
 }
 
--- trig = { command, description }
 local sequence_specs = {
 	cprod = { "coprod", "coproduct" },
 	prod = { "prod", "product" },
@@ -213,23 +205,21 @@ local sequence_specs = {
 	uuu = { "bigcup", "union" }
 }
 
--- trig = { context, cmd, optional_arg? }
 local single_command_math_specs = {
-	tt = { { name = "text (math)", desc = "text in math mode" }, [[\text]] },
-	sbf = { { name = "symbf", desc = "bold math text" }, [[\symbf]] },
-	syi = { { name = "symit", desc = "italic math text" }, [[\symit]] },
-	sq = { { name = "sqrt", desc = "sqrt" }, [[\sqrt]], true },
-	hat = { { name = "hat", desc = "wide hat" }, [[\widehat]] },
-	bar = { { name = "overline", desc = "overline" }, [[\overline]] },
-	td = { { name = "tilde", desc = "wide tilde" }, [[\widetilde]] },
-	abs = { { name = "abs", desc = "absolute value" }, [[\abs]] },
-	udd = { { name = "underline (math)", desc = "underlined text in math mode" }, [[\underline]] },
-	sbt = { { name = "substack", desc = "substack for sums/products" }, [[\substack]] },
-	rup = { { name = "round up", desc = "auto round up", wordTrig = false }, [[\rup]] },
-	rdn = { { name = "round down", desc = "auto round down", wordTrig = false }, [[\rdown]] }
+	tt = { { name = "text (math)", desc = "text in math mode" }, "text" },
+	sbf = { { name = "symbf", desc = "bold math text" }, "symbf" },
+	syi = { { name = "symit", desc = "italic math text" }, "symit" },
+	sq = { { name = "sqrt", desc = "sqrt" }, "sqrt", true },
+	hat = { { name = "hat", desc = "wide hat" }, "widehat" },
+	bar = { { name = "overline", desc = "overline" }, "overline" },
+	td = { { name = "tilde", desc = "wide tilde" }, "widetilde" },
+	abs = { { name = "abs", desc = "absolute value" }, "abs" },
+	udd = { { name = "underline (math)", desc = "underlined text in math mode" }, "underline" },
+	sbt = { { name = "substack", desc = "substack for sums/products" }, "substack" },
+	rup = { { name = "round up", desc = "auto round up", wordTrig = false }, "rup" },
+	rdn = { { name = "round down", desc = "auto round down", wordTrig = false }, "rdown" }
 }
 
--- trig = { command, description, priority? }
 local postfix_math_specs = {
 	mbb = { "mathbb", "math blackboard bold" },
 	mcal = { "mathcal", "math calligraphic" },

@@ -1,10 +1,7 @@
--- LaTeX context detection for LuaSnip conditions, based on the Tree-sitter
--- tree of the current buffer. See the README for the mode rules.
 local api = vim.api
 local ts = vim.treesitter
 local mkcond = require("luasnip.extras.conditions").make_condition
 
--- Read text directly for nodes whose ranges lie within the buffer.
 ---@param node  TSNode
 ---@param bufnr integer
 ---@return string
@@ -18,7 +15,6 @@ local function node_text(node, bufnr)
 	return lines[2] and table.concat(lines, "\n") or lines[1] or ""
 end
 
--- Match name families with Lua patterns unless explicitly anchored.
 ---@param ... string
 ---@return fun(value: any): boolean
 local function matcher(...)
@@ -39,22 +35,20 @@ end
 
 local MATH_NODES = matcher("equation", "formula", "^math_environment$")
 
--- Name families accepting alignment tabs (&), plus the exact name split.
 local ALIGN_ENVS = matcher("align", "array", "matrix", "case", "^split$")
--- Additional math families; gather and multline do not accept alignment tabs.
 local MATH_ENVS = matcher("math", "equation", "multline", "gather", "tikzcd")
+local MODE_PRESERVING_ENVS = { subequations = true }
 local BULLET_ENVS = matcher("itemize", "enumerate", "description")
--- Argument layouts are known only for these exact environment names.
-local ARGUMENT_ENVS = { array = true, alignat = true, alignedat = true }
--- Keep boxed in math, and do not confuse short unit commands with sin, etc.
-local TEXT_COMMANDS = matcher("text", "emph", "box$", "operatorname", "tag", "^SI$", "^si$", "^qty$", "^unit$", "^num$")
+local COLUMN_ARGUMENT_ENVS = { array = true, alignat = true, alignedat = true }
+local TEXT_COMMANDS = matcher("text", "emph", "box$", "operatorname", "tag")
+local UNIT_COMMANDS = { SI = true, si = true, qty = true, unit = true, num = true }
+local MODE_PRESERVING_COMMANDS = { textcolor = true, textwidth = true }
 -- zref commands used by this collection are generic_command in the grammar.
 local OPAQUE_COMMANDS = matcher("^z.*label", "^z.*ref")
 local OPAQUE_NODES = matcher("comment", "code", "label", "verbatim", "listing", "minted", "asy", "sage", "uri", "path")
 
--- Memoize the finite node vocabulary, including misses; never cache user names.
 ---@type table<string, { math: boolean, opaque: boolean } | false>
-local NODE_TYPES = setmetatable({}, {
+local node_flags_cache = setmetatable({}, {
 	__index = function (types, kind)
 		local math_node, opaque = MATH_NODES(kind), OPAQUE_NODES(kind)
 		local relevant = math_node or opaque
@@ -96,13 +90,11 @@ local function environment_name(node, bufnr)
 	local begin = child_or_field(node, 0, "begin", "begin")
 	local name = begin and child_or_field(begin, 1, "curly_group_text", "name")
 	if name then
-		-- Read only the name, not the text of the entire environment.
 		local text = node_text(name, bufnr):match("^%{%s*([^}%s]+)%s*%}$")
 		return text and (text:gsub("%*$", ""))
 	end
 end
 
--- The name without its leading backslash and at most one trailing star.
 ---@param node  TSNode
 ---@param bufnr integer
 ---@return string?
@@ -113,29 +105,9 @@ local function command_name(node, bufnr)
 	end
 end
 
--- A real closer ends scope; missing closers keep unfinished formulas in scope.
 ---@param node TSNode
----@param row  integer
----@param col  integer
----@param kind string?
 ---@return boolean
-local function in_scope(node, row, col, kind)
-	local start_row, start_col, end_row, end_col = node:range()
-	-- At column zero the lookup uses the character to the right of the cursor.
-	-- Inserting before an opener/comment must not enter its scope prematurely.
-	if row < start_row or (row == start_row and col <= start_col) then
-		return false
-	end
-	if row < end_row or (row == end_row and col < end_col) then
-		return true
-	end
-	if row ~= end_row or col ~= end_col then
-		return false
-	end
-	kind = kind or node:type()
-	if kind == "line_comment" or kind == "comment" or kind == "source_code" then
-		return true
-	end
+local function unclosed(node)
 	if not node:has_error() then
 		return false
 	end
@@ -149,28 +121,38 @@ local function in_scope(node, row, col, kind)
 	return false
 end
 
+---@param node TSNode
+---@param row  integer
+---@param col  integer
+---@param kind string?
+---@return boolean
+local function in_scope(node, row, col, kind)
+	local start_row, start_col, end_row, end_col = node:range()
+	if row < start_row or (row == start_row and col <= start_col) then
+		return false
+	end
+	if row < end_row or (row == end_row and col < end_col) then
+		return true
+	end
+	if row ~= end_row or col ~= end_col then
+		return false
+	end
+	kind = kind or node:type()
+	return kind == "line_comment" or kind == "comment" or kind == "source_code" or unclosed(node)
+end
+
 ---@class math_snippets.Context
 ---@field math    boolean
 ---@field align   boolean
 ---@field bullets boolean
 ---@field tikzcd  boolean
 
--- Contexts are immutable, so the few possible values are shared.
 ---@type math_snippets.Context
 local EMPTY = { math = false, align = false, bullets = false, tikzcd = false }
 ---@type math_snippets.Context
 local BULLETS = { math = false, align = false, bullets = true, tikzcd = false }
----@type table<boolean, table<boolean, math_snippets.Context>> indexed by [align][tikzcd]
-local MATH = {
-	[false] = {
-		[false] = { math = true, align = false, bullets = false, tikzcd = false },
-		[true] = { math = true, align = false, bullets = false, tikzcd = true }
-	},
-	[true] = {
-		[false] = { math = true, align = true, bullets = false, tikzcd = false },
-		[true] = { math = true, align = true, bullets = false, tikzcd = true }
-	}
-}
+
+---@alias math_snippets.Mode "math" | "text"
 
 ---@param node      TSNode
 ---@param kind      string
@@ -179,26 +161,27 @@ local MATH = {
 ---@param command   string | false | nil
 ---@param row       integer
 ---@param col       integer
----@return boolean?
-local function node_math_mode(node, kind, math_node, env, command, row, col)
-	-- textcolor/textwidth and the numbering wrapper subequations preserve mode.
-	if kind == "text_mode" or (command and command ~= "textcolor" and command ~= "textwidth" and TEXT_COMMANDS(command)) then
-		return false
+---@return math_snippets.Mode?
+local function node_mode(node, kind, math_node, env, command, row, col)
+	local text_command = command and not MODE_PRESERVING_COMMANDS[command]
+		and (TEXT_COMMANDS(command) or UNIT_COMMANDS[command])
+	if kind == "text_mode" or text_command then
+		return "text"
 	end
-	if math_node or ALIGN_ENVS(env) or (env and env ~= "subequations" and MATH_ENVS(env)) or command == "ensuremath" then
-		return true
+	local math_env = env and not MODE_PRESERVING_ENVS[env] and (ALIGN_ENVS(env) or MATH_ENVS(env))
+	if math_node or math_env or command == "ensuremath" then
+		return "math"
 	end
 	-- An empty $|$ pair is lexed as one $$ token rather than inline_formula.
 	if kind == "$$" then
 		local start_row, start_col = node:start()
 		if row == start_row and col == start_col + 1 then
-			return true
+			return "math"
 		end
 	end
 end
 
 -- Descend once instead of restarting from the root for every parent() call.
--- Keep the path local so cached contexts do not retain nodes from old trees.
 ---@param node TSNode
 ---@return TSNode[]
 local function ancestor_path(node)
@@ -206,7 +189,6 @@ local function ancestor_path(node)
 	local current = node:tree():root()
 	while current do
 		path[#path + 1] = current
-		-- Stop at the exact node: a child can share its entire byte range.
 		if current == node then
 			return path
 		end
@@ -216,7 +198,6 @@ local function ancestor_path(node)
 	return path
 end
 
--- Visit the cursor node and its ancestors; the nearest mode switch wins.
 ---@param node  TSNode?
 ---@param bufnr integer
 ---@param row   integer
@@ -226,9 +207,8 @@ local function classify(node, bufnr, row, col)
 	if not node then
 		return EMPTY
 	end
-	-- nil: no mode found yet; false: text; true: math.
-	---@type boolean?
-	local math_mode
+	---@type math_snippets.Mode?
+	local mode
 	---@type string?
 	local math_environment
 	---@type boolean
@@ -239,34 +219,27 @@ local function classify(node, bufnr, row, col)
 	for depth = #path, 1, -1 do
 		node = path[depth]
 		local kind = node:type()
-		local flags = NODE_TYPES[kind]
+		local flags = node_flags_cache[kind]
 		if flags and in_scope(node, row, col, kind) then
 			if flags.opaque then
 				return EMPTY
 			end
 			if kind == "begin" or kind == "end" or kind == "citation" then
-				-- Only explicit math in an optional title/note survives this boundary.
-				local in_note = math_mode and child
+				local math_in_note = mode == "math" and child
 					and (child == field(node, "options") or child == field(node, "prenote") or child == field(node, "postnote"))
-				if not in_note then
+				if not math_in_note then
 					return EMPTY
 				end
 			end
 			local env
 			if kind == "math_environment" or kind == "generic_environment" then
+				env = environment_name(node, bufnr)
 				local group = child and child:type() == "curly_group"
-				-- Once an inner formula sets math mode, only an enclosing
-				-- column specification can still make this environment relevant.
-				if not math_mode or group then
-					env = environment_name(node, bufnr)
-				end
-				-- Column specifications/counts are not math content.
-				if group and ARGUMENT_ENVS[env] and child == node:named_child(1)
+				if group and COLUMN_ARGUMENT_ENVS[env] and child == node:named_child(1)
 					and in_scope(child, row, col) then
 					return EMPTY
 				end
-				-- Defer the text-mode requirement until the nearest mode is known.
-				if not math_mode and not bullets and BULLET_ENVS(env) then
+				if mode ~= "math" and not bullets and BULLET_ENVS(env) then
 					bullets = true
 				end
 			end
@@ -274,26 +247,23 @@ local function classify(node, bufnr, row, col)
 			if command and OPAQUE_COMMANDS(command) then
 				return EMPTY
 			end
-			-- The nearest mode switch wins: text inside math, and math inside text.
-			if math_mode == nil then
-				math_mode = node_math_mode(node, kind, flags.math, env, command, row, col)
-				if math_mode then
+			if mode == nil then
+				mode = node_mode(node, kind, flags.math, env, command, row, col)
+				if mode == "math" then
 					math_environment = env
 				end
 			end
 		end
 		child = node
 	end
-	if math_mode then
-		-- Explicit math nested inside an alignment establishes its own scope.
-		return MATH[ALIGN_ENVS(math_environment)][math_environment == "tikzcd"]
+	if mode == "math" then
+		return { math = true, align = ALIGN_ENVS(math_environment), bullets = false, tikzcd = math_environment == "tikzcd" }
 	end
 	return bullets and BULLETS or EMPTY
 end
 
 -- Partial parses replace injection regions. Match the highlighter's current-tab
 -- window ranges so a condition does not evict trees needed by the next redraw.
--- Include the cursor row in case the window has not scrolled to it yet.
 ---@param bufnr integer
 ---@param cursor_range [integer, integer]
 ---@return [integer, integer] | [integer, integer][]
@@ -308,7 +278,6 @@ local function context_ranges(bufnr, cursor_range)
 		end
 	end
 	table.sort(ranges, function (a, b) return a[1] < b[1] end)
-	-- Merge overlapping windows to avoid querying their injections twice.
 	local count = 1
 	for index = 2, #ranges do
 		local previous, current = ranges[count], ranges[index]
@@ -335,12 +304,10 @@ local function parse_context(parser, bufnr, row, col, range)
 	if not parser:is_valid(false, range) then
 		parser:parse(context_ranges(bufnr, range))
 	end
-	local left = math.max(col - 1, 0)
-	local point = { row, left, row, left }
+	local lookup_col = math.max(col - 1, 0)
+	local point = { row, lookup_col, row, lookup_col }
 	local language_tree = parser:language_for_range(point)
 	while language_tree:lang() ~= "latex" do
-		-- At column zero an injection starting to the right of the insertion
-		-- point belongs to the parent. Everywhere else the language suffices.
 		if col ~= 0 then
 			return EMPTY
 		end
@@ -361,8 +328,6 @@ local function parse_context(parser, bufnr, row, col, range)
 	return classify(language_tree:node_for_range(point), bufnr, row, col)
 end
 
--- Share one result across conditions at the same insertion point; no cleanup needed.
--- A single record is updated in place rather than reallocated on every miss.
 ---@class math_snippets.ContextCache
 ---@field bufnr   integer?
 ---@field tick    integer?
@@ -381,8 +346,6 @@ local function get_context()
 	local cursor = api.nvim_win_get_cursor(0)
 	local row, col = cursor[1] - 1, cursor[2]
 	local tick = api.nvim_buf_get_changedtick(bufnr)
-	-- Let the buffer filetype choose the root parser so Markdown injections work.
-	-- Resolve each time: filetypes and language registrations can change without edits.
 	filetype_opts.buf = bufnr
 	local lang = ts.language.get_lang(api.nvim_get_option_value("filetype", filetype_opts))
 	-- Without a language, get_parser() returns whatever parser the buffer had before
@@ -401,7 +364,6 @@ local function get_context()
 	local parsed, context = pcall(parse_context, parser, bufnr, row, col, range)
 	if not parsed then
 		vim.notify_once("nvim-math-snippets: context detection failed: " .. tostring(context), vim.log.levels.WARN)
-		-- Do not cache failures: a parser/query can become available without an edit.
 		return EMPTY
 	end
 	cache.bufnr, cache.tick, cache.row, cache.col = bufnr, tick, row, col
@@ -410,7 +372,7 @@ local function get_context()
 end
 
 ---@type vim.treesitter.Query?
-local beamer_query
+local class_query
 ---@type table<integer, { tick: integer, parser: vim.treesitter.LanguageTree, result: boolean, no_class: boolean }>
 local beamer_cache = {}
 
@@ -426,24 +388,21 @@ local CLASS_COMMAND = "\\documentclass"
 
 ---@param trees table<integer, TSTree>
 ---@param bufnr integer
----@param row integer
----@param col integer? If given, inspect only the syntax at this command
----@return boolean? # nil if the query found no class path
-local function query_class(trees, bufnr, row, col)
-	beamer_query = beamer_query or ts.query.parse("latex", [[
+---@param row   integer
+---@param col   integer
+---@return string?
+local function class_name_at(trees, bufnr, row, col)
+	class_query = class_query or ts.query.parse("latex", [[
 		(class_include path: (curly_group_path path: (path) @class))
 	]])
 	for _, tree in ipairs(trees) do
-		local node = tree:root()
-		if col then
-			-- The command token is anonymous, so this includes its whole
-			-- declaration, even when options and paths extend over many lines.
-			node = node:named_descendant_for_range(row, col, row, col + #CLASS_COMMAND)
-		end
+		-- The command token is anonymous, so this includes its whole
+		-- declaration, even when options and paths extend over many lines.
+		local node = tree:root():named_descendant_for_range(row, col, row, col + #CLASS_COMMAND)
 		if node then
-			local _, path = beamer_query:iter_captures(node, bufnr, row)()
+			local _, path = class_query:iter_captures(node, bufnr, row)()
 			if path then
-				return vim.trim(node_text(path, bufnr)) == "beamer"
+				return vim.trim(node_text(path, bufnr))
 			end
 		end
 	end
@@ -461,16 +420,10 @@ local function detect_beamer(parser, bufnr)
 		for index, line in ipairs(lines) do
 			local col = line:find(CLASS_COMMAND, 1, true)
 			while col do
-				local row = start + index - 1
-				if trees then
-					-- After a false candidate, use one ordered query for the rest.
-					-- Repeated point lookups are expensive in files full of examples.
-					return query_class(trees, bufnr, row) == true, false
-				end
-				trees = parser:is_valid(true) and parser:trees() or parser:parse()
-				local beamer = query_class(trees, bufnr, row, col - 1)
-				if beamer ~= nil then
-					return beamer, false
+				trees = trees or (parser:is_valid(true) and parser:trees() or parser:parse())
+				local class = class_name_at(trees, bufnr, start + index - 1, col - 1)
+				if class then
+					return class == "beamer", false
 				end
 				col = line:find(CLASS_COMMAND, col + #CLASS_COMMAND, true)
 			end
@@ -479,7 +432,6 @@ local function detect_beamer(parser, bufnr)
 	return false, trees == nil
 end
 
---- Check the first document class, with an optional buffer-local override.
 ---@return boolean
 local function in_beamer()
 	local bufnr = api.nvim_get_current_buf()
@@ -511,8 +463,6 @@ local function in_beamer()
 	return result
 end
 
--- Composable LuaSnip conditions for the cursor's LaTeX context. Positive
--- conditions are false without a parser; in_text is the complement of in_math.
 ---@class math_snippets.LatexConditions
 ---@field in_math    math_snippets.Condition Inline/display math, math environments, \ensuremath
 ---@field in_text    math_snippets.Condition Not in_math, including buffers without a parser

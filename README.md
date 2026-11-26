@@ -143,9 +143,9 @@ heuristics, which can be adjusted in `lua/math-snippets/latex.lua` if needed.
 `require("math-snippets.latex").in_beamer`, used by `bfr` and `bbl`, checks the
 first `\documentclass` declaration in the current buffer. Detection supports
 multiline declarations, options, and declarations nested inside commands.
-Buffers without the literal `\documentclass` skip parsing and the query. For
-the first occurrence, Tree-sitter checks its syntax node. If that occurrence
-has no class path, a later occurrence triggers a search of the remaining tree.
+Buffers without the literal `\documentclass` skip parsing and the query.
+Otherwise Tree-sitter checks the syntax node at each occurrence, in order,
+until one is a declaration with a class path.
 Results are cached per buffer until its text changes. Results obtained by parsing
 also expire when the parser is invalidated. Unloading a buffer clears its cache
 entry. Unexpected detection failures warn once and remain retryable without
@@ -173,6 +173,11 @@ missing, restore the historical suites from this repository's history:
 ```sh
 git archive 27ff3dc tests | tar -x
 ```
+
+The restored suites predate the shared `symbols` snippet. Five checks in
+`tests/snippets.lua` and the `sin` case in `tests/benchmark.lua` look up symbols
+such as `sin` as separate snippets, and fail until they use the snippet named
+`symbols` instead.
 
 Run all correctness suites from the repository root with LuaSnip and the
 LaTeX/Lua/Markdown parsers and queries installed:
@@ -248,6 +253,9 @@ Inspired by
 
 - [luasnip-latex-snippets.nvim](https://github.com/evesdropper/luasnip-latex-snippets.nvim)
 - [latex-snippets](https://github.com/gillescastel/latex-snippets)
+
+The visual-selection helper in `luasnippets/tex/expressions.lua` is adapted from
+[ejmastnak's LuaSnip guide](https://ejmastnak.com/tutorials/vim-latex/luasnip/).
 
 [lazy]: https://github.com/folke/lazy.nvim
 [luasnip]: https://github.com/L3MON4D3/LuaSnip

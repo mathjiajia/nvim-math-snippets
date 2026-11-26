@@ -26,7 +26,7 @@ local math_line_opts = {
 }
 
 ---@param trig string
----@param env  string Environment name
+---@param env  string
 local function env_snippet(trig, env)
 	local context = { trig = trig, name = trig, desc = trig .. " Environment" }
 	return s(context, fmta([[
@@ -36,15 +36,14 @@ local function env_snippet(trig, env)
 			]], { t(env), i(0), t(env) }), env_opts)
 end
 
--- The title in node 1, slugified for the \zlabel. Lambda expressions are
--- single-use in LuaSnip (instantiation rewrites them), so build one per snippet.
--- Runs of non-word bytes collapse to one `_`, so at most one trails.
+-- Lambda expressions are single-use in LuaSnip (instantiation rewrites them),
+-- so build one per snippet.
 local function title_slug()
 	return l(l._1:gsub("[^%w]+", "_"):gsub("_$", ""):lower(), 1)
 end
 
----@param trig string Also used as the label prefix
----@param env  string Environment name
+---@param trig string
+---@param env  string
 local function labeled_env_snippet(trig, env)
 	local context = { trig = trig, name = trig, desc = "Labeled " .. trig .. " Environment" }
 	return s(
@@ -59,8 +58,8 @@ local function labeled_env_snippet(trig, env)
 	)
 end
 
----@param trig string Also used as the label prefix
----@param name string Sectioning command without backslash
+---@param trig string
+---@param name string
 local function sec_snippet(trig, name)
 	local context = { trig = trig, name = name, desc = name }
 	return s(
@@ -75,9 +74,8 @@ local function sec_snippet(trig, name)
 	)
 end
 
--- Restore keys keep cell contents when a matrix or cases block is regenerated.
 ---@param _    string[]
----@param snip table    LuaSnip snippet with captures: kind, rows, columns, augmentation
+---@param snip table
 local function generate_matrix(_, snip)
 	local rows = tonumber(snip.captures[2])
 	local cols = tonumber(snip.captures[3])
@@ -102,7 +100,7 @@ local function generate_matrix(_, snip)
 end
 
 ---@param _    string[]
----@param snip table    LuaSnip snippet whose first capture is the optional row count
+---@param snip table
 local function generate_cases(_, snip)
 	local rows = tonumber(snip.captures[1]) or 2
 	local nodes = {}
@@ -120,7 +118,7 @@ local function generate_cases(_, snip)
 end
 
 ---@param _    string[]
----@param snip table    LuaSnip snippet whose first capture is the matrix kind
+---@param snip table
 ---@return string
 local function matrix_name(_, snip)
 	return snip.captures[1] .. "matrix"
@@ -152,7 +150,6 @@ local snips = {
 }
 
 local autosnips = {
-	-- Generic environments and proofs.
 	s({
 		trig = "beg",
 		name = "begin/end",
@@ -172,7 +169,6 @@ local autosnips = {
 			]], { i(1), i(0) }), env_opts
 	),
 
-	-- Lists; enumerate label choices require enumitem.
 	s(
 		{ trig = "bit", name = "itemize", desc = "bullet points (itemize)" },
 		fmta(
@@ -208,7 +204,6 @@ local autosnips = {
 		desc = "bullet point with custom text"
 	}, fmta([[\item [<>]<>]], { i(1), i(0) }), bullet_opts),
 
-	-- Beamer presentations.
 	s(
 		{ trig = "bfr", name = "Beamer Frame Environment" },
 		fmta([[
@@ -228,7 +223,6 @@ local autosnips = {
 			]], { i(1), i(0) }), beamer_opts
 	),
 
-	-- Display math and equations.
 	s({
 		trig = "dm",
 		name = "display math",
@@ -270,7 +264,6 @@ local autosnips = {
 			]], { i(1), i(2), i(3), i(4), rep(1), rep(4), i(0) }
 	), begin_opts),
 
-	-- Cases, column vectors, and alignment aids.
 	s({
 		trig = "(%d?)cases",
 		name = "cases",
@@ -311,7 +304,6 @@ local autosnips = {
 		{ trig = "==", name = "align equals", wordTrig = false, hidden = true }, { t("& = ") }, { condition = tex.in_align }
 	),
 
-	-- Commutative diagrams.
 	s(
 		{ trig = "tkz", name = "tikzcd Environment", desc = "Create a tikzcd environment." },
 		fmta([[

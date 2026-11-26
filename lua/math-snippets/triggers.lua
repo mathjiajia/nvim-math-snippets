@@ -1,4 +1,3 @@
--- Build the end-anchored Lua pattern once and allocate captures only on a match.
 ---@param line  string
 ---@param first integer?
 ---@param _     integer?

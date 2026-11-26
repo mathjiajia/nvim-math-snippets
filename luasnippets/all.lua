@@ -1,11 +1,9 @@
--- TODO-style comment snippets, wrapped in the buffer's commentstring.
 local username = (vim.env.USER or ""):gsub("^%l", string.upper)
 
 local function date_node()
 	return sn(nil, { i(1, os.date("%d-%m-%y")) })
 end
 
--- The parts of 'commentstring' around %s, read at expansion time.
 local function comment_prefix()
 	return vim.bo.commentstring:match("^(.-)%%s") or ""
 end
@@ -15,7 +13,7 @@ local function comment_suffix()
 end
 
 ---@param trig    string
----@param aliases string[] Keyword choices, the first being the default
+---@param aliases string[]
 local function todo_snippet(trig, aliases)
 	local name = table.concat(aliases, "|")
 	local context = { trig = trig, name = name .. " comment", desc = name .. " comment with a signature-mark" }

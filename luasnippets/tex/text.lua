@@ -10,11 +10,10 @@ local line_begin_opts = {
 	show_condition = conditions.show_line_begin * tex.in_text
 }
 
--- Captured letter of the `([arz])ref` trigger to the reference command prefix.
 local reference_prefixes = { a = "auto", r = "", z = "zc" }
 
 ---@param _    string[]
----@param snip table    LuaSnip snippet with the captured reference letter
+---@param snip table
 ---@return string
 local function reference_prefix(_, snip)
 	return reference_prefixes[snip.captures[1]]
@@ -26,9 +25,7 @@ local function phrase_snippet(trig, body)
 	return s({ trig = trig, desc = trig }, t(body), text_opts)
 end
 
--- `qc` -> `\(\mathbb{Q}\)-Cartier`; the captured letter picks the number field.
--- Hidden: a completion menu would list the raw pattern and expand it without captures.
----@param trig string Lua pattern capturing `q` or `r`
+---@param trig string
 ---@param name string
 local function rational_phrase_snippet(trig, name)
 	return s({ trig = trig, name = name, trigEngine = pattern, trigEngineOpts = { max_len = 2 }, hidden = true }, {
@@ -40,7 +37,6 @@ local function rational_phrase_snippet(trig, name)
 end
 
 local snips = {
-	-- Text styles and citations.
 	s({ trig = "bf", name = "bold", desc = "Insert bold text." }, { t("\\textbf{"), i(1), t("}") }, text_opts),
 	s({ trig = "it", name = "italic", desc = "Insert italic text." }, { t("\\textit{"), i(1), t("}") }, text_opts),
 	s({ trig = "em", name = "emphasize", desc = "Insert emphasized text." }, { t("\\emph{"), i(1), t("}") }, text_opts),
@@ -48,14 +44,12 @@ local snips = {
 }
 
 local autosnips = {
-	-- Paragraphs.
 	s({
 		trig = "ni",
 		name = "non-indented paragraph",
 		desc = "Insert non-indented paragraph."
 	}, { t({ "\\noindent", "" }) }, { condition = tex.in_text }),
 
-	-- Labels and references.
 	s({
 		trig = "alab",
 		name = "label",
@@ -76,7 +70,6 @@ local autosnips = {
 		show_condition = tex.in_text,
 		callbacks = {
 			[1] = {
-				-- Blink is optional and only loaded when the label field is entered.
 				[events.enter] = function ()
 					local ok, blink = pcall(require, "blink.cmp")
 					if ok then
@@ -87,7 +80,6 @@ local autosnips = {
 		}
 	}),
 
-	-- Mathematical prose.
 	s({
 		trig = "Tfae",
 		name = "The following are equivalent"

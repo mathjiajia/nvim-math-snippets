@@ -3,12 +3,11 @@ local tex = require("math-snippets.latex")
 
 local math_opts = { condition = tex.in_math, show_condition = tex.in_math }
 
--- A hidden math snippet whose text is computed from its pattern captures.
----@param trig    string                          Lua pattern; its captures are passed to `render`
+---@param trig    string
 ---@param name    string
----@param max_len integer                         Bound on the trigger length
+---@param max_len integer
 ---@param render  fun(captures: string[]): string
----@param context table?                          Extra context fields, such as `desc` or `wordTrig`
+---@param context table?
 local function capture_snippet(trig, name, max_len, render, context)
 	context = context or {}
 	context.trig, context.name, context.hidden = trig, name, true
@@ -16,7 +15,7 @@ local function capture_snippet(trig, name, max_len, render, context)
 	return s(context, f(function (_, snip) return render(snip.captures) end), math_opts)
 end
 
----@param template string Format string for the first capture
+---@param template string
 ---@return fun(captures: string[]): string
 local function formatted(template)
 	return function (captures)
@@ -26,7 +25,7 @@ end
 
 ---@param trig    string
 ---@param name    string
----@param command string Arrow command without backslash; used as a tikzcd arrow option
+---@param command string
 local function arrow_snippet(trig, name, command)
 	return s({ trig = trig, name = name, wordTrig = false, hidden = true }, {
 		d(1, function ()
@@ -40,7 +39,6 @@ local function arrow_snippet(trig, name, command)
 end
 
 local autosnips = {
-	-- Algebraic notation.
 	capture_snippet("O([A-NP-Za-z])", "local ring, structure sheaf", 2, function (captures)
 		return "\\mathcal{O}_{" .. captures[1] .. "}"
 	end, { wordTrig = false }
@@ -63,7 +61,6 @@ local autosnips = {
 	end, { wordTrig = false }
 	),
 
-	-- Indexed Greek letters.
 	s({ trig = "\\varpii", name = "\\varpi_i", hidden = true }, { t("\\varpi_{i}") }, math_opts),
 	s({ trig = "\\varphii", name = "\\varphi_i", hidden = true }, { t("\\varphi_{i}") }, math_opts),
 	capture_snippet("\\([xX])ii", "\\xi_{i}", 4, formatted("\\%si_{i}")),
@@ -72,7 +69,6 @@ local autosnips = {
 	capture_snippet("\\([cC])hii", "\\chi_{i}", 5, formatted("\\%shi_{i}")),
 	capture_snippet("\\([pP])sii", "\\psi_{i}", 5, formatted("\\%ssi_{i}")),
 
-	-- Subscripts.
 	capture_snippet("(%a)(%d)", "auto subscript 1", 2, function (captures)
 		return ("%s_%s"):format(captures[1], captures[2])
 	end, { desc = "Subscript with a single number.", wordTrig = false }
@@ -102,27 +98,22 @@ local autosnips = {
 		{ condition = tex.in_math }
 	),
 
-	-- Keep these unconditional: the existing math-condition workaround is intentional.
 	s({ trig = "^^", name = "auto superscript", wordTrig = false, hidden = true }, fmta([[^{<>}<>]], { i(1), i(0) })),
 	s({ trig = "__", name = "auto subscript", wordTrig = false, hidden = true }, fmta([[_{<>}<>]], { i(1), i(0) })),
 
-	-- Powers.
 	s({ trig = "**", name = "*", desc = "^{*}", docstring = "^{*}{0}", wordTrig = false }, t("^{*}"), math_opts),
 	s({ trig = "nvs", name = "-1", desc = "^{-1}", docstring = "^{-1}{0}", wordTrig = false }, t("^{-1}"), math_opts),
 
-	-- LuaSnip assigns priority per snippet. Keep these arrows individually overridable.
 	s({ trig = "->", name = "→", priority = 250, wordTrig = false, hidden = true }, t([[\to ]]), math_opts),
 	s({ trig = "2>", name = "⇉", priority = 400, wordTrig = false, hidden = true }, t([[\rightrightarrows ]]), math_opts),
 	s({ trig = "-->", name = "⟶", priority = 500, wordTrig = false, hidden = true }, t([[\longrightarrow ]]), math_opts),
 	s({ trig = "<->", name = "↔", priority = 500, wordTrig = false, hidden = true }, t([[\leftrightarrow ]]), math_opts),
 
-	-- Arrows that adapt to a tikzcd environment.
 	s({ trig = "ar", name = "normal arrows", hidden = true }, { t("\\ar["), i(1), t("]") }, { condition = tex.in_tikzcd }),
 	arrow_snippet("rmap", "rational map arrow", "dashrightarrow"),
 	arrow_snippet("emb", "embedding map arrow", "hookrightarrow")
 }
 
--- Fixed symbols, all expanded by the `symbols` snippet below. trig = command
 local greek_specs = {
 	[";a"] = [[\alpha]],
 	[";b"] = [[\beta]],
@@ -162,14 +153,11 @@ local greek_specs = {
 	[";Y"] = [[\Psi]]
 }
 
--- trig = command
 local symbol_specs = {
-	-- logic
 	inn = [[\in ]],
 	["!in"] = [[\not\in ]],
 	[";A"] = [[\forall]],
 	[";E"] = [[\exists]],
-	-- relations and operations
 	["!="] = [[\neq ]],
 	["<="] = [[\leq ]],
 	[">="] = [[\geq ]],
@@ -194,7 +182,6 @@ local symbol_specs = {
 	[";."] = [[\cdot]],
 	[";<"] = [[\langle]],
 	[";>"] = [[\rangle]],
-	-- number systems and sets
 	AA = [[\mathbb{A}]],
 	CC = [[\mathbb{C}]],
 	DD = [[\mathbb{D}]],
@@ -214,14 +201,12 @@ local symbol_specs = {
 	Nn = [[\cap ]],
 	UU = [[\cup]],
 	[";0"] = [[\emptyset]],
-	-- arrows
 	["=>"] = [[\implies]],
 	["=<"] = [[\impliedby]],
 	["!>"] = [[\mapsto ]],
 	iff = [[\iff ]],
 	upar = [[\uparrow]],
 	dnar = [[\downarrow]],
-	-- spacing and other symbols
 	dag = [[\dagger]],
 	lll = [[\ell]],
 	quad = [[\quad ]]
@@ -232,8 +217,6 @@ local operator_specs = {
 	"int", "ker", "log", "max", "min", "perp", "sec", "sin", "star", "tan", "Gr", "Quot"
 }
 
--- One snippet looks up the typed text in this table, instead of LuaSnip testing
--- about 120 separate triggers on every keystroke.
 ---@type table<string, { command: string, word_start: boolean }>
 local symbols = {}
 for _, specs in ipairs({ greek_specs, symbol_specs }) do
@@ -241,7 +224,6 @@ for _, specs in ipairs({ greek_specs, symbol_specs }) do
 		symbols[trig] = { command = command, word_start = false }
 	end
 end
--- Operator names expand only at the start of a word, so `arcsin` is not `arc\sin`.
 for _, name in ipairs(operator_specs) do
 	symbols[name] = { command = "\\" .. name, word_start = true }
 end
@@ -251,7 +233,6 @@ for trig in pairs(symbols) do
 	longest_trigger = math.max(longest_trigger, #trig)
 end
 
--- Try longer suffixes such as `arcsin` before `sin`.
 ---@return fun(line_to_cursor: string): string?, string[]?
 local function symbol_trigger()
 	return function (line_to_cursor)
@@ -260,8 +241,7 @@ local function symbol_trigger()
 			local symbol = symbols[trig]
 			if symbol then
 				local before = line_to_cursor:sub(-length - 1, -length - 1)
-				-- A command typed without its backslash must not expand after one.
-				local after_backslash = before == "\\" and symbol.command:sub(2, length + 1) == trig
+				local after_backslash = before == "\\" and vim.startswith(symbol.command, before .. trig)
 				local inside_word = symbol.word_start and before:find("[%w_]") ~= nil
 				if not after_backslash and not inside_word then
 					return trig, {}
@@ -271,13 +251,11 @@ local function symbol_trigger()
 	end
 end
 
--- `trig` is only a label; `symbol_trigger` does the matching. Hidden, because a
--- completion menu cannot list the individual symbols of one snippet.
 table.insert(autosnips, s({
 	trig = "symbols",
 	name = "symbols",
 	desc = "Greek letters, relations, arrows and operator names",
-	docTrig = ";a", -- LuaSnip uses this trigger for the static preview.
+	docTrig = ";a",
 	trigEngine = symbol_trigger,
 	wordTrig = false,
 	hidden = true

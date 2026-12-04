@@ -1,5 +1,3 @@
-jit.off(true, true)
-
 local api = vim.api
 local ts = vim.treesitter
 local mkcond = require("luasnip.extras.conditions").make_condition
@@ -42,6 +40,7 @@ local MODE_PRESERVING_COMMANDS = { textcolor = true, textwidth = true }
 local OPAQUE_COMMANDS = matcher("^z.*label", "^z.*ref")
 local OPAQUE_NODES = matcher("comment", "code", "label", "verbatim", "listing", "minted", "asy", "sage", "uri", "path")
 
+---@type table<string, { math: boolean, opaque: boolean } | false>
 local node_flags_cache = setmetatable({}, {
 	__index = function (types, kind)
 		local math_node, opaque = MATH_NODES(kind), OPAQUE_NODES(kind)
@@ -134,6 +133,9 @@ local function node_mode(node, kind, math_node, env, command, row, col)
 	end
 end
 
+---@generic T
+---@param node T
+---@return T[]
 local function ancestor_path(node)
 	local path = {}
 	local current = node:tree():root()
@@ -176,8 +178,7 @@ local function classify(node, bufnr, row, col)
 			if kind == "math_environment" or kind == "generic_environment" then
 				env = environment_name(node, bufnr)
 				local group = child and child:type() == "curly_group"
-				if group and COLUMN_ARGUMENT_ENVS[env] and child == node:named_child(1)
-					and in_scope(child, row, col) then
+				if group and COLUMN_ARGUMENT_ENVS[env] and child == node:named_child(1) and in_scope(child, row, col) then
 					return EMPTY
 				end
 				if mode ~= "math" and not bullets and BULLET_ENVS(env) then
@@ -268,15 +269,13 @@ local function parse_context(parser, bufnr, row, col, range)
 end
 
 local cache = {}
-local filetype_opts = { buf = 0 }
 
 local function get_context()
 	local bufnr = api.nvim_get_current_buf()
 	local cursor = api.nvim_win_get_cursor(0)
 	local row, col = cursor[1] - 1, cursor[2]
 	local tick = api.nvim_buf_get_changedtick(bufnr)
-	filetype_opts.buf = bufnr
-	local lang = ts.language.get_lang(api.nvim_get_option_value("filetype", filetype_opts))
+	local lang = ts.language.get_lang(api.nvim_get_option_value("filetype", { buf = bufnr }))
 	local parser = lang and ts.get_parser(bufnr, lang)
 	if not parser then
 		return EMPTY
@@ -298,6 +297,7 @@ local function get_context()
 end
 
 local class_query
+---@type table<integer, { tick: integer, parser: table, result: boolean, no_class: boolean }>
 local beamer_cache = {}
 
 api.nvim_create_autocmd("BufUnload", {
@@ -311,7 +311,8 @@ api.nvim_create_autocmd("BufUnload", {
 local CLASS_COMMAND = "\\documentclass"
 
 local function class_name_at(trees, bufnr, row, col)
-	class_query = class_query or ts.query.parse("latex", [[
+	class_query = class_query
+		or ts.query.parse("latex", [[
 		(class_include path: (curly_group_path path: (path) @class))
 	]])
 	for _, tree in ipairs(trees) do
@@ -325,6 +326,8 @@ local function class_name_at(trees, bufnr, row, col)
 	end
 end
 
+---@return boolean beamer
+---@return boolean no_class
 local function detect_beamer(parser, bufnr)
 	local count = api.nvim_buf_line_count(bufnr)
 	local trees
@@ -344,7 +347,6 @@ local function detect_beamer(parser, bufnr)
 	end
 	return false, trees == nil
 end
-jit.on(detect_beamer)
 
 local function in_beamer()
 	local bufnr = api.nvim_get_current_buf()
@@ -352,8 +354,7 @@ local function in_beamer()
 	if type(override) == "boolean" then
 		return override
 	end
-	filetype_opts.buf = bufnr
-	if ts.language.get_lang(api.nvim_get_option_value("filetype", filetype_opts)) ~= "latex" then
+	if ts.language.get_lang(api.nvim_get_option_value("filetype", { buf = bufnr })) ~= "latex" then
 		return false
 	end
 	local parser = ts.get_parser(bufnr, "latex")

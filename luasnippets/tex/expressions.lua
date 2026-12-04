@@ -67,9 +67,7 @@ end
 
 local function single_command_snippet(context, command, optional_arg)
 	local cmd = "\\" .. command
-	context.desc = context.desc or cmd
-	context.name = context.name or context.desc
-	context.docstring = context.docstring or (cmd .. (optional_arg and "[(<1>)?]{<2>}<0>" or "{<1>}<0>"))
+	context.docstring = cmd .. (optional_arg and "[(<1>)?]{<2>}<0>" or "{<1>}<0>")
 	local opts = math_opts
 	if vim.startswith(command, context.trig) then
 		context.hidden = true

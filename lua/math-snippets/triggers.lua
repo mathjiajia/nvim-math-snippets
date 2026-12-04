@@ -20,7 +20,6 @@ local function search(trig, max_len)
 	if not max_len then
 		return function (line) return matched(line, line:find(anchored)) end
 	end
-	max_len = math.max(0, max_len)
 	if trig:find("%f", 1, true) or trig:find("()", 1, true) then
 		return function (line)
 			local suffix = line:sub(math.max(1, #line - max_len + 1))

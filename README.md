@@ -55,11 +55,9 @@ check for an existing backslash before checking math context.
 
 LuaSnip tries every autosnippet on each keystroke. When the last one or two items
 of a trigger are single-character classes, a table lookup rejects lines that
-cannot match before any pattern runs. LuaJIT compiles only this lookup. Pattern
-matching and context detection run interpreted. LuaJIT cannot compile their API
-and `string.find()` calls, and traces that stop at those calls fill its
-machine-code area. When the area is full, LuaJIT discards all compiled code,
-including the code of other plugins.
+cannot match before any pattern runs. LuaJIT compiles this lookup, and the
+patterns behind it run interpreted. LuaJIT cannot compile `string.find()` with a
+pattern.
 
 Greek letters, operator names, and most fixed symbols in `symbols.lua` share
 one hidden autosnippet that checks the longest suffix first. The arrows `->`,

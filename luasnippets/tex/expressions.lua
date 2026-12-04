@@ -16,24 +16,17 @@ local brackets = {
 	v = { "\\Vert", "\\Vert" }
 }
 
----@param _      string[]
----@param parent table
 local function get_visual(_, parent)
 	local selection = parent.snippet.env.LS_SELECT_RAW
 	return sn(nil, i(1, selection))
 end
 
----@param side 1 | 2
----@return fun(_: string[], snip: table): string
 local function bracket(side)
 	return function (_, snip)
 		return brackets[snip.captures[1] or "p"][side]
 	end
 end
 
----@param trig     string
----@param name     string
----@param template string
 local function bracket_snippet(trig, name, template)
 	return s({
 		trig = trig .. "([aAbBcmpv])",
@@ -47,9 +40,6 @@ local function bracket_snippet(trig, name, template)
 	}, fmta(template, { f(bracket(1)), d(1, get_visual), f(bracket(2)), i(0) }))
 end
 
----@param trig string
----@param cmd  string
----@param desc string
 local function sequence_snippet(trig, cmd, desc)
 	return s({
 		trig = trig,
@@ -63,17 +53,11 @@ local function sequence_snippet(trig, cmd, desc)
 		}), command_opts)
 end
 
----@param _    string[]
----@param snip table
----@return string
 local function cohomology_prefix(_, snip)
 	local captures = snip.captures
 	return captures[1] .. "^{" .. captures[2] .. "}(" .. captures[3] .. ","
 end
 
----@param trig    string
----@param name    string
----@param max_len integer
 local function cohomology_snippet(trig, name, max_len)
 	return s(
 		{ trig = trig, name = name, trigEngine = pattern, trigEngineOpts = { max_len = max_len }, hidden = true },
@@ -81,9 +65,6 @@ local function cohomology_snippet(trig, name, max_len)
 	)
 end
 
----@param context      table
----@param command      string
----@param optional_arg boolean?
 local function single_command_snippet(context, command, optional_arg)
 	local cmd = "\\" .. command
 	context.desc = context.desc or cmd
@@ -98,20 +79,12 @@ local function single_command_snippet(context, command, optional_arg)
 	return s(context, fmta(cmd .. [[<>{<>}<>]], { optional, d(optional_arg and 2 or 1, get_visual), i(0) }), opts)
 end
 
----@param _      string[]
----@param parent table
----@param _      any
----@param prefix string
 local function generate_postfix_dynamicnode(_, parent, _, prefix)
 	local capture = parent.snippet.env.POSTFIX_MATCH
 	local content = #capture > 0 and t(capture) or i(1, parent.snippet.env.LS_SELECT_RAW)
 	return sn(nil, { t(prefix), content, t("}"), i(0) })
 end
 
----@param trig        string
----@param command     string
----@param description string
----@param priority    integer?
 local function postfix_snippet(trig, command, description, priority)
 	local prefix = "\\" .. command .. "{"
 	local context = {

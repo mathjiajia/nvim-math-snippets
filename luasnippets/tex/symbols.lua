@@ -1,13 +1,10 @@
-local pattern = require("math-snippets.triggers").pattern
+local triggers = require("math-snippets.triggers")
 local tex = require("math-snippets.latex")
+
+local gate, pattern = triggers.gate, triggers.pattern
 
 local math_opts = { condition = tex.in_math, show_condition = tex.in_math }
 
----@param trig    string
----@param name    string
----@param max_len integer
----@param render  fun(captures: string[]): string
----@param context table?
 local function capture_snippet(trig, name, max_len, render, context)
 	context = context or {}
 	context.trig, context.name, context.hidden = trig, name, true
@@ -15,17 +12,12 @@ local function capture_snippet(trig, name, max_len, render, context)
 	return s(context, f(function (_, snip) return render(snip.captures) end), math_opts)
 end
 
----@param template string
----@return fun(captures: string[]): string
 local function formatted(template)
 	return function (captures)
 		return template:format(captures[1])
 	end
 end
 
----@param trig    string
----@param name    string
----@param command string
 local function arrow_snippet(trig, name, command)
 	return s({ trig = trig, name = name, wordTrig = false, hidden = true }, {
 		d(1, function ()
@@ -217,7 +209,6 @@ local operator_specs = {
 	"int", "ker", "log", "max", "min", "perp", "sec", "sin", "star", "tan", "Gr", "Quot"
 }
 
----@type table<string, { command: string, word_start: boolean }>
 local symbols = {}
 for _, specs in ipairs({ greek_specs, symbol_specs }) do
 	for trig, command in pairs(specs) do
@@ -229,26 +220,31 @@ for _, name in ipairs(operator_specs) do
 end
 
 local longest_trigger = 0
+local endings = {}
 for trig in pairs(symbols) do
 	longest_trigger = math.max(longest_trigger, #trig)
+	local last = trig:byte(-1)
+	endings[last] = endings[last] or {}
+	endings[last][trig:byte(-2)] = true
 end
 
----@return fun(line_to_cursor: string): string?, string[]?
-local function symbol_trigger()
-	return function (line_to_cursor)
-		for length = math.min(longest_trigger, #line_to_cursor), 1, -1 do
-			local trig = line_to_cursor:sub(-length)
-			local symbol = symbols[trig]
-			if symbol then
-				local before = line_to_cursor:sub(-length - 1, -length - 1)
-				local after_backslash = before == "\\" and vim.startswith(symbol.command, before .. trig)
-				local inside_word = symbol.word_start and before:find("[%w_]") ~= nil
-				if not after_backslash and not inside_word then
-					return trig, {}
-				end
+local function longest_symbol(line_to_cursor)
+	for length = math.min(longest_trigger, #line_to_cursor), 1, -1 do
+		local trig = line_to_cursor:sub(-length)
+		local symbol = symbols[trig]
+		if symbol then
+			local before = line_to_cursor:sub(-length - 1, -length - 1)
+			local after_backslash = before == "\\" and vim.startswith(symbol.command, before .. trig)
+			local inside_word = symbol.word_start and before:find("[%w_]") ~= nil
+			if not after_backslash and not inside_word then
+				return trig, {}
 			end
 		end
 	end
+end
+
+local function symbol_trigger()
+	return gate(endings, longest_symbol)
 end
 
 table.insert(autosnips, s({

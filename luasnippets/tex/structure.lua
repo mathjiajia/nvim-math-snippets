@@ -25,8 +25,6 @@ local math_line_opts = {
 	show_condition = conditions.show_line_begin * tex.in_math
 }
 
----@param trig string
----@param env  string
 local function env_snippet(trig, env)
 	local context = { trig = trig, name = trig, desc = trig .. " Environment" }
 	return s(context, fmta([[
@@ -36,14 +34,10 @@ local function env_snippet(trig, env)
 			]], { t(env), i(0), t(env) }), env_opts)
 end
 
--- Lambda expressions are single-use in LuaSnip (instantiation rewrites them),
--- so build one per snippet.
 local function title_slug()
 	return l(l._1:gsub("[^%w]+", "_"):gsub("_$", ""):lower(), 1)
 end
 
----@param trig string
----@param env  string
 local function labeled_env_snippet(trig, env)
 	local context = { trig = trig, name = trig, desc = "Labeled " .. trig .. " Environment" }
 	return s(
@@ -58,8 +52,6 @@ local function labeled_env_snippet(trig, env)
 	)
 end
 
----@param trig string
----@param name string
 local function sec_snippet(trig, name)
 	local context = { trig = trig, name = name, desc = name }
 	return s(
@@ -74,8 +66,6 @@ local function sec_snippet(trig, name)
 	)
 end
 
----@param _    string[]
----@param snip table
 local function generate_matrix(_, snip)
 	local rows = tonumber(snip.captures[2])
 	local cols = tonumber(snip.captures[3])
@@ -99,8 +89,6 @@ local function generate_matrix(_, snip)
 	return sn(nil, nodes)
 end
 
----@param _    string[]
----@param snip table
 local function generate_cases(_, snip)
 	local rows = tonumber(snip.captures[1]) or 2
 	local nodes = {}
@@ -117,9 +105,6 @@ local function generate_cases(_, snip)
 	return sn(nil, nodes)
 end
 
----@param _    string[]
----@param snip table
----@return string
 local function matrix_name(_, snip)
 	return snip.captures[1] .. "matrix"
 end

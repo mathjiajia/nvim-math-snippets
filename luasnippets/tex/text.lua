@@ -12,21 +12,14 @@ local line_begin_opts = {
 
 local reference_prefixes = { a = "auto", r = "", z = "zc" }
 
----@param _    string[]
----@param snip table
----@return string
 local function reference_prefix(_, snip)
 	return reference_prefixes[snip.captures[1]]
 end
 
----@param trig string
----@param body string
 local function phrase_snippet(trig, body)
 	return s({ trig = trig, desc = trig }, t(body), text_opts)
 end
 
----@param trig string
----@param name string
 local function rational_phrase_snippet(trig, name)
 	return s({ trig = trig, name = name, trigEngine = pattern, trigEngineOpts = { max_len = 2 }, hidden = true }, {
 		f(function (_, snip)

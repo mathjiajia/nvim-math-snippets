@@ -53,6 +53,14 @@ matching rules. Capture tables are allocated only on a match. The inline-math
 rules share a scan of the last token and its trailing whitespace. Command guards
 check for an existing backslash before checking math context.
 
+LuaSnip tries every autosnippet on each keystroke. When the last one or two items
+of a trigger are single-character classes, a table lookup rejects lines that
+cannot match before any pattern runs. LuaJIT compiles only this lookup. Pattern
+matching and context detection run interpreted. LuaJIT cannot compile their API
+and `string.find()` calls, and traces that stop at those calls fill its
+machine-code area. When the area is full, LuaJIT discards all compiled code,
+including the code of other plugins.
+
 Greek letters, operator names, and most fixed symbols in `symbols.lua` share
 one hidden autosnippet that checks the longest suffix first. The arrows `->`,
 `2>`, `-->`, and `<->` keep their lower LuaSnip priorities so personal snippets
@@ -64,7 +72,6 @@ can override them. These arrows are also hidden from completion.
 
 | Condition | When it matches |
 | --- | --- |
-| `in_comments` | A Tree-sitter `comment` or `comment.*` capture immediately before the cursor; requires active highlighting |
 | `on_top` | The cursor is in the first three lines |
 | `show_line_begin` | The line before the cursor contains only indentation and at most one token; used for completion visibility |
 
@@ -112,7 +119,11 @@ When a parse is needed with active highlighting, it covers every window
 showing the buffer in the current tab, plus the cursor line. This preserves the
 injected trees needed for highlighting. Without a highlighter, only the cursor
 line's injections are requested.
-No active highlighter is needed for the LaTeX conditions.
+No active highlighter is needed for the LaTeX conditions. Detection skips
+injected comments when it looks up the language at the cursor. Neovim parses
+each injected comment as a separate tree, so the full lookup tests every comment
+in the buffer. Comments are never math, so detection gives the same result with
+or without the `comment` parser.
 LaTeX injected into Markdown works when the host parsers and injection queries
 are installed; the host buffer is never forced through the LaTeX parser.
 

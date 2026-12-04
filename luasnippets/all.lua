@@ -12,8 +12,6 @@ local function comment_suffix()
 	return vim.bo.commentstring:match("%%s(.*)$") or ""
 end
 
----@param trig    string
----@param aliases string[]
 local function todo_snippet(trig, aliases)
 	local name = table.concat(aliases, "|")
 	local context = { trig = trig, name = name .. " comment", desc = name .. " comment with a signature-mark" }

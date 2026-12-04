@@ -1,4 +1,7 @@
+local triggers = require("math-snippets.triggers")
 local tex = require("math-snippets.latex")
+
+local gate, matched = triggers.gate, triggers.matched
 
 local text_opts = { condition = tex.in_text }
 local spacing_group = vim.api.nvim_create_augroup("math-snippets.inline-space", { clear = true })
@@ -19,35 +22,20 @@ local function appended_space_after_insert()
 	})
 end
 
----@param _    string[]
----@param snip table
----@return string
 local function surround_with_inline_math(_, snip)
 	local captures = snip.captures
 	return captures[1] .. "\\(" .. captures[2] .. "\\)" .. captures[3] .. captures[4]
 end
 
----@type table<integer, boolean>
 local SPACE = {}
 for byte = 0, 255 do
-	SPACE[byte] = string.char(byte):find("^%s") ~= nil
-end
-
----@param tail string
----@param from integer?
----@param _    integer?
----@param ...  string
----@return string?, string[]?
-local function matched(tail, from, _, ...)
-	if from then
-		return tail, { ... }
+	if string.char(byte):find("^%s") then
+		SPACE[byte] = true
 	end
 end
 
 local previous_line, previous_tail
 
----@param line_to_cursor string
----@return string?
 local function whitespace_tail(line_to_cursor)
 	if line_to_cursor == previous_line then
 		return previous_tail
@@ -71,20 +59,16 @@ local function whitespace_tail(line_to_cursor)
 	return previous_tail
 end
 
----@param trig string
----@return fun(line_to_cursor: string): string?, string[]?
 local function whitespace_pattern(trig)
 	local anchored = "^" .. trig .. "$"
-	return function (line_to_cursor)
+	return gate(SPACE, function (line_to_cursor)
 		local tail = whitespace_tail(line_to_cursor)
 		if tail then
 			return matched(tail, tail:find(anchored))
 		end
-	end
+	end)
 end
 
----@param token string
----@param name  string
 local function automatic_inline_math(token, name)
 	return s({
 		trig = "(%s)" .. token .. "(%s+)",

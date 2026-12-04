@@ -4,9 +4,6 @@ local conditions = require("math-snippets.conditions")
 
 local opts = { condition = expand_line_begin, show_condition = conditions.show_line_begin }
 
----@param _    string[]
----@param snip table
----@return string
 local function heading(_, snip)
 	return string.rep("#", tonumber(snip.captures[1], 10)) .. " "
 end

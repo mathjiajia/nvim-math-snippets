@@ -1,9 +1,11 @@
 local pattern = require("math-snippets.triggers").pattern
 local tex = require("math-snippets.latex")
-local not_after_backslash = require("luasnip.extras.conditions.expand").trigger_not_preceded_by("\\")
+local expand = require("luasnip.extras.conditions.expand")
+local not_after_backslash = expand.trigger_not_preceded_by("\\")
 
 local math_opts = { condition = tex.in_math, show_condition = tex.in_math }
-local command_opts = { condition = not_after_backslash * tex.in_math, show_condition = tex.in_math }
+local word_opts = { condition = expand.word_trig_condition * tex.in_math, show_condition = tex.in_math }
+local command_opts = { condition = not_after_backslash * word_opts.condition, show_condition = tex.in_math }
 
 local brackets = {
 	a = { "\\langle", "\\rangle" },
@@ -34,10 +36,8 @@ local function bracket_snippet(trig, name, template)
 		desc = name .. " delimiters",
 		trigEngine = pattern,
 		trigEngineOpts = { max_len = #trig + 1 },
-		hidden = true,
-		condition = tex.in_math,
-		show_condition = tex.in_math
-	}, fmta(template, { f(bracket(1)), d(1, get_visual), f(bracket(2)), i(0) }))
+		hidden = true
+	}, fmta(template, { f(bracket(1)), d(1, get_visual), f(bracket(2)), i(0) }), word_opts)
 end
 
 local function sequence_snippet(trig, cmd, desc)
@@ -61,20 +61,21 @@ end
 local function cohomology_snippet(trig, name, max_len)
 	return s(
 		{ trig = trig, name = name, trigEngine = pattern, trigEngineOpts = { max_len = max_len }, hidden = true },
-		fmta([[<><>)]], { f(cohomology_prefix), i(1) }), math_opts
+		fmta([[<><>)]], { f(cohomology_prefix), i(1) }), word_opts
 	)
 end
 
 local function single_command_snippet(context, command, optional_arg)
 	local cmd = "\\" .. command
 	context.docstring = cmd .. (optional_arg and "[(<1>)?]{<2>}<0>" or "{<1>}<0>")
-	local opts = math_opts
+	local condition = context.wordTrig == false and tex.in_math or word_opts.condition
 	if vim.startswith(command, context.trig) then
 		context.hidden = true
-		opts = command_opts
+		condition = not_after_backslash * condition
 	end
+	context.condition, context.show_condition = condition, tex.in_math
 	local optional = optional_arg and c(1, { t(""), sn(nil, { t("["), i(1, "opt"), t("]") }) }) or t("")
-	return s(context, fmta(cmd .. [[<>{<>}<>]], { optional, d(optional_arg and 2 or 1, get_visual), i(0) }), opts)
+	return s(context, fmta(cmd .. [[<>{<>}<>]], { optional, d(optional_arg and 2 or 1, get_visual), i(0) }))
 end
 
 local function generate_postfix_dynamicnode(_, parent, _, prefix)
@@ -109,17 +110,17 @@ local snips = {
 local autosnips = {
 	s(
 		{ trig = "//", name = "fraction", desc = "fraction (general)" },
-		fmta([[\frac{<>}{<>}<>]], { d(1, get_visual), i(2), i(0) }), math_opts
+		fmta([[\frac{<>}{<>}<>]], { d(1, get_visual), i(2), i(0) }), word_opts
 	),
 
 	s(
 		{ trig = "bnc", name = "binomial", desc = "binomial (nCR)" }, fmta([[\binom{<>}{<>}<>]], { i(1), i(2), i(0) }),
-		math_opts
+		word_opts
 	),
 
 	s(
 		{ trig = "dint", name = "integral", desc = "Insert integral notation.", hidden = true },
-		fmta([[\int_{<>}^{<>} <>]], { i(1, "-\\infty"), i(2, "\\infty"), i(0) }), math_opts
+		fmta([[\int_{<>}^{<>} <>]], { i(1, "-\\infty"), i(2, "\\infty"), i(0) }), word_opts
 	),
 
 	s(
@@ -139,24 +140,24 @@ local autosnips = {
 		fmt(
 			[[{}\longrightarrow {}\longrightarrow {}\longrightarrow {}\longrightarrow {}]],
 			{ c(1, { t("0"), t("1") }), i(2), i(3), i(4), rep(1) }
-		), math_opts
+		), word_opts
 	),
 
 	cohomology_snippet("([hH])([i-npq])(%u)", "cohomology-a", 3),
 
 	s(
 		{ trig = "rij", name = "(x_n) n ∈ N", hidden = true },
-		fmta([[(<>_<>)_{<>\in <>}]], { i(1, "x"), i(2, "n"), rep(2), i(3, "\\mathbb{N}") }), math_opts
+		fmta([[(<>_<>)_{<>\in <>}]], { i(1, "x"), i(2, "n"), rep(2), i(3, "\\mathbb{N}") }), word_opts
 	),
 
 	s(
 		{ trig = "rg", name = "i = 1, ..., n", hidden = true },
-		fmta([[<> = <> \dots <>]], { i(1, "i"), i(2, "1"), i(0, "n") }), math_opts
+		fmta([[<> = <> \dots <>]], { i(1, "i"), i(2, "1"), i(0, "n") }), word_opts
 	),
 
 	s(
 		{ trig = "ls", name = "a_1, ..., a_n", hidden = true },
-		fmta([[<>_{<>}, \dots, <>_{<>}]], { i(1, "a"), i(2, "1"), rep(1), i(3, "n") }), math_opts
+		fmta([[<>_{<>}, \dots, <>_{<>}]], { i(1, "a"), i(2, "1"), rep(1), i(3, "n") }), word_opts
 	),
 
 	bracket_snippet("bk", "brackets", [[<> <><><>]]),
@@ -164,7 +165,7 @@ local autosnips = {
 
 	s(
 		{ trig = "set", name = "set", desc = "set" },
-		fmta([[\{<>\}<>]], { c(1, { r(1, ""), sn(nil, { r(1, ""), t(" \\mid "), i(2) }) }), i(0) }), math_opts
+		fmta([[\{<>\}<>]], { c(1, { r(1, ""), sn(nil, { r(1, ""), t(" \\mid "), i(2) }) }), i(0) }), word_opts
 	)
 }
 

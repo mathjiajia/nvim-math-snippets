@@ -1,27 +1,27 @@
 local pattern = require("math-snippets.triggers").pattern
 local tex = require("math-snippets.latex")
 local conditions = require("math-snippets.conditions")
-local expand_line_begin = require("luasnip.extras.conditions.expand").line_begin
+local expand = require("luasnip.extras.conditions.expand")
 
-local begin_opts = { condition = expand_line_begin, show_condition = conditions.show_line_begin }
+local begin_opts = { condition = expand.line_begin, show_condition = conditions.show_line_begin }
 
 local env_opts = {
-	condition = expand_line_begin * tex.in_text,
+	condition = expand.line_begin * tex.in_text,
 	show_condition = conditions.show_line_begin * tex.in_text
 }
 
 local bullet_opts = {
-	condition = expand_line_begin * tex.in_bullets,
+	condition = expand.line_begin * tex.in_bullets,
 	show_condition = conditions.show_line_begin * tex.in_bullets
 }
 
 local beamer_opts = {
-	condition = expand_line_begin * tex.in_beamer * tex.in_text,
+	condition = expand.line_begin * tex.in_beamer * tex.in_text,
 	show_condition = conditions.show_line_begin * tex.in_beamer * tex.in_text
 }
 
 local math_line_opts = {
-	condition = expand_line_begin * tex.in_math,
+	condition = expand.line_begin * tex.in_math,
 	show_condition = conditions.show_line_begin * tex.in_math
 }
 
@@ -217,7 +217,7 @@ local autosnips = {
 			{}
 		\]
 		{}
-		]], { i(1), i(0) }), { condition = tex.in_text }),
+		]], { i(1), i(0) }), { condition = expand.word_trig_condition * tex.in_text }),
 
 	s({
 		trig = "beq",
@@ -266,7 +266,7 @@ local autosnips = {
 		trig = "cvec",
 		name = "column vector",
 		hidden = true,
-		condition = expand_line_begin * tex.in_math
+		condition = expand.line_begin * tex.in_math
 	}, fmta(
 		[[
 		\begin{pmatrix}
@@ -282,7 +282,7 @@ local autosnips = {
 		name = "phantom",
 		desc = "create a space",
 		hidden = true,
-		condition = expand_line_begin * tex.in_align
+		condition = expand.line_begin * tex.in_align
 	}, { t("&\\phantom{\\;=\\;} ") }),
 
 	s(

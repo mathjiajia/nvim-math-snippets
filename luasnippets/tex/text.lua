@@ -1,12 +1,12 @@
 local pattern = require("math-snippets.triggers").pattern
 local tex = require("math-snippets.latex")
 local conditions = require("math-snippets.conditions")
-local expand_line_begin = require("luasnip.extras.conditions.expand").line_begin
+local expand = require("luasnip.extras.conditions.expand")
 
-local text_opts = { condition = tex.in_text, show_condition = tex.in_text }
+local text_opts = { condition = expand.word_trig_condition * tex.in_text, show_condition = tex.in_text }
 
 local line_begin_opts = {
-	condition = expand_line_begin * tex.in_text,
+	condition = expand.line_begin * tex.in_text,
 	show_condition = conditions.show_line_begin * tex.in_text
 }
 
@@ -41,7 +41,7 @@ local autosnips = {
 		trig = "ni",
 		name = "non-indented paragraph",
 		desc = "Insert non-indented paragraph."
-	}, { t({ "\\noindent", "" }) }, { condition = tex.in_text }),
+	}, { t({ "\\noindent", "" }) }, { condition = text_opts.condition }),
 
 	s({
 		trig = "alab",
@@ -59,7 +59,7 @@ local autosnips = {
 	}, fmta([[\<>ref{<>}<>]], { f(reference_prefix), i(1), i(0) }), text_opts),
 
 	s({ trig = "eqref", desc = "add a reference with eqref", hidden = true }, fmta([[\eqref{eq:<>}<>]], { i(1), i(0) }), {
-		condition = tex.in_text,
+		condition = text_opts.condition,
 		show_condition = tex.in_text,
 		callbacks = {
 			[1] = {

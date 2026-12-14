@@ -1,9 +1,7 @@
-local function gate(endings, match)
+local function gate(last, match, previous)
 	jit.off(match)
 	return function (line)
-		local last = #line
-		local before = endings[line:byte(last)]
-		if before and (before == true or before[line:byte(last - 1)]) then
+		if last[line:byte(-1)] and (not previous or previous[line:byte(-2)]) then
 			return match(line)
 		end
 	end
@@ -64,16 +62,21 @@ local bytes_by_class = {}
 
 local function class_bytes(class)
 	local bytes = bytes_by_class[class]
-	if not bytes then
-		bytes = {}
+	if bytes then
+		return bytes
+	end
+	bytes = {}
+	if #class == 1 and class ~= "." then
+		bytes[class:byte()] = true
+	else
 		local single = "^" .. class .. "$"
 		for byte = 0, 255 do
 			if string.char(byte):find(single) then
 				bytes[byte] = true
 			end
 		end
-		bytes_by_class[class] = bytes
 	end
+	bytes_by_class[class] = bytes
 	return bytes
 end
 
@@ -84,16 +87,7 @@ local function pattern(trig, opts)
 		jit.off(find)
 		return find
 	end
-	local bytes = class_bytes(last)
-	if not previous then
-		return gate(bytes, find)
-	end
-	local endings = {}
-	local before = class_bytes(previous)
-	for byte in pairs(bytes) do
-		endings[byte] = before
-	end
-	return gate(endings, find)
+	return gate(class_bytes(last), find, previous and class_bytes(previous))
 end
 
 return { class_bytes = class_bytes, gate = gate, matched = matched, pattern = pattern }

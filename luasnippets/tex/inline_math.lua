@@ -2,6 +2,7 @@ local triggers = require("math-snippets.triggers")
 local tex = require("math-snippets.latex")
 
 local gate, matched = triggers.gate, triggers.matched
+local word_start = require("luasnip.extras.conditions.expand").word_trig_condition
 
 local text_opts = { condition = tex.in_text }
 local spacing_group = vim.api.nvim_create_augroup("math-snippets.inline-space", { clear = true })
@@ -29,6 +30,8 @@ end
 
 local SPACE = triggers.class_bytes("%s")
 local LETTER = triggers.class_bytes("[a-zA-Z]")
+local DIGIT = triggers.class_bytes("[0-9]")
+local MAX_SHORT_TOKEN = 4
 local previous_line, previous_start
 
 local function leading_space(line)
@@ -40,18 +43,18 @@ local function leading_space(line)
 	while last > 0 and SPACE[line:byte(last)] do
 		last = last - 1
 	end
-	local space = last
-	while space > 0 and not SPACE[line:byte(space)] do
+	local limit = 1
+	if not LETTER[line:byte(last)] and not LETTER[line:byte(last - 1)] then
+		limit = math.max(1, last - MAX_SHORT_TOKEN)
+	end
+	local space = last - 1
+	while space >= limit and not SPACE[line:byte(space)] do
 		space = space - 1
 	end
-	if space == 0 then
-		return
+	if space >= limit and (last - space <= MAX_SHORT_TOKEN or DIGIT[line:byte(space + 1)]) then
+		previous_start = space
 	end
-	if last - space > 4 and not LETTER[line:byte(last)] and not LETTER[line:byte(last - 1)] then
-		return
-	end
-	previous_start = space
-	return space
+	return previous_start
 end
 
 local function whitespace_pattern(trig)
@@ -86,7 +89,7 @@ local autosnips = {
 		name = "inline math",
 		desc = "Insert inline math.",
 		hidden = true,
-		condition = tex.in_text
+		condition = word_start * tex.in_text
 	},
 		fmt([[\({}\){}]], { i(1), i(0) }), {
 			callbacks = {

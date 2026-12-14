@@ -40,15 +40,16 @@ in Visual mode to store the selection in `LS_SELECT_RAW` for the next snippet.
 LuaSnip loads the files in `luasnippets/tex/` directly. The shared helpers in
 `lua/math-snippets/` check the cursor context and match triggers.
 
-LuaSnip checks autosnippets on each keystroke. For patterns with a predictable
-ending, the matcher checks the last one or two bytes before running the pattern.
+LuaSnip checks autosnippets on each keystroke. Word triggers check the word
+boundary before asking Tree-sitter for the LaTeX context. The pattern matcher
+checks the last one or two bytes when the pattern has a predictable ending.
 Bounded patterns search the end of the line. Patterns with frontiers or position
 captures use a separate substring so the start position counts as a boundary.
 The inline math rules share one scan of the last token and trailing whitespace.
 
 One hidden autosnippet matches Greek letters, operator names, and most fixed
-symbols. It tries the longest match first. The hidden arrows `->`, `2>`, `-->`,
-and `<->` have lower priorities so your snippets can override them.
+symbols. It scans backward and uses the longest valid trigger. The hidden arrows
+`->`, `2>`, `-->`, and `<->` have lower priorities so your snippets can override them.
 
 ## General conditions
 

@@ -27,8 +27,7 @@ local function matcher(...)
 	end
 end
 
-local MATH_NODES = matcher("equation", "formula", "^math_environment$")
-
+local MATH_NODES = matcher("equation", "formula")
 local ALIGN_ENVS = matcher("align", "array", "matrix", "case", "^split$")
 local MATH_ENVS = matcher("math", "equation", "multline", "gather", "tikzcd")
 local MODE_PRESERVING_ENVS = { subequations = true }
@@ -40,18 +39,20 @@ local MODE_PRESERVING_COMMANDS = { textcolor = true, textwidth = true }
 local OPAQUE_COMMANDS = matcher("^z.*label", "^z.*ref")
 local OPAQUE_NODES = matcher("comment", "code", "label", "verbatim", "listing", "minted", "asy", "sage", "uri", "path")
 
----@type table<string, { math: boolean, opaque: boolean } | false>
-local node_flags_cache = setmetatable({}, {
-	__index = function (types, kind)
-		local math_node, opaque = MATH_NODES(kind), OPAQUE_NODES(kind)
-		local relevant = math_node or opaque
-			or kind == "generic_environment" or kind == "generic_command"
-			or kind == "text_mode" or kind == "begin"
-			or kind == "end" or kind == "citation"
-			or kind == "$$"
-		local flags = relevant and { math = math_node, opaque = opaque } or false
-		types[kind] = flags
-		return flags
+local node_roles = setmetatable({
+	begin = "argument",
+	["end"] = "argument",
+	citation = "argument",
+	generic_environment = "environment",
+	math_environment = "environment",
+	generic_command = "command",
+	text_mode = "text",
+	["$$"] = "delimiter"
+}, {
+	__index = function (roles, kind)
+		local role = OPAQUE_NODES(kind) and "opaque" or MATH_NODES(kind) and "math" or false
+		roles[kind] = role
+		return role
 	end
 })
 
@@ -112,96 +113,97 @@ local function in_scope(node, row, col, kind)
 	return kind == "line_comment" or kind == "comment" or kind == "source_code" or unclosed(node)
 end
 
-local EMPTY = { math = false, align = false, bullets = false, tikzcd = false }
-local BULLETS = { math = false, align = false, bullets = true, tikzcd = false }
+local function is_math(mode)
+	return mode == "math" or mode == "align" or mode == "tikzcd"
+end
 
-local function node_mode(node, kind, math_node, env, command, row, col)
-	local text_command = command and not MODE_PRESERVING_COMMANDS[command]
-		and (TEXT_COMMANDS(command) or UNIT_COMMANDS[command])
-	if kind == "text_mode" or text_command then
-		return "text"
-	end
-	local math_env = env and not MODE_PRESERVING_ENVS[env] and (ALIGN_ENVS(env) or MATH_ENVS(env))
-	if math_node or math_env or command == "ensuremath" then
+local function command_mode(command)
+	if command == "ensuremath" then
 		return "math"
 	end
-	if kind == "$$" then
-		local start_row, start_col = node:start()
-		if row == start_row and col == start_col + 1 then
-			return "math"
-		end
+	if not MODE_PRESERVING_COMMANDS[command] and (UNIT_COMMANDS[command] or TEXT_COMMANDS(command)) then
+		return "text"
 	end
 end
 
----@generic T
----@param node T
----@return T[]
-local function ancestor_path(node)
-	local path = {}
-	local current = node:tree():root()
-	while current do
-		path[#path + 1] = current
-		if current == node then
-			return path
+local function environment_mode(env, kind)
+	if env and not MODE_PRESERVING_ENVS[env] then
+		if ALIGN_ENVS(env) then
+			return "align"
 		end
-		current = current:child_with_descendant(node)
+		if env == "tikzcd" then
+			return "tikzcd"
+		end
+		if MATH_ENVS(env) then
+			return "math"
+		end
+	end
+	if kind == "math_environment" then
+		return "math"
+	end
+end
+
+local function ancestor_path(root, point)
+	local node = root:descendant_for_range(unpack(point))
+	local path = {}
+	while node and root and root ~= node do
+		path[#path + 1] = root
+		root = root:child_with_descendant(node)
 	end
 	path[#path + 1] = node
 	return path
 end
 
-local function classify(node, bufnr, row, col)
-	if not node then
-		return EMPTY
+local function classify(tree, point, bufnr, row, col)
+	if not tree then
+		return "text"
 	end
 	local mode
-	local math_environment
 	local bullets = false
-	local child
-	local path = ancestor_path(node)
+	local path = ancestor_path(tree:root(), point)
 	for depth = #path, 1, -1 do
-		node = path[depth]
+		local node, child = path[depth], path[depth + 1]
 		local kind = node:type()
-		local flags = node_flags_cache[kind]
-		if flags and in_scope(node, row, col, kind) then
-			if flags.opaque then
-				return EMPTY
-			end
-			if kind == "begin" or kind == "end" or kind == "citation" then
-				local math_in_note = mode == "math" and child
+		local role = node_roles[kind]
+		if role and in_scope(node, row, col, kind) then
+			if role == "opaque" then
+				return "text"
+			elseif role == "argument" then
+				local math_in_note = is_math(mode) and child
 					and (child == field(node, "options") or child == field(node, "prenote") or child == field(node, "postnote"))
 				if not math_in_note then
-					return EMPTY
+					return "text"
 				end
-			end
-			local env
-			if kind == "math_environment" or kind == "generic_environment" then
-				env = environment_name(node, bufnr)
-				local group = child and child:type() == "curly_group"
-				if group and COLUMN_ARGUMENT_ENVS[env] and child == node:named_child(1) and in_scope(child, row, col) then
-					return EMPTY
+			elseif role == "command" then
+				local command = command_name(node, bufnr)
+				if OPAQUE_COMMANDS(command) then
+					return "text"
 				end
-				if mode ~= "math" and not bullets and BULLET_ENVS(env) then
-					bullets = true
+				mode = mode or command_mode(command)
+			elseif role == "environment" then
+				local column = child and child:type() == "curly_group" and child == node:named_child(1)
+				if column or not is_math(mode) then
+					local env = environment_name(node, bufnr)
+					if column and COLUMN_ARGUMENT_ENVS[env] and in_scope(child, row, col) then
+						return "text"
+					end
+					mode = mode or environment_mode(env, kind)
+					bullets = bullets or BULLET_ENVS(env)
 				end
-			end
-			local command = kind == "generic_command" and command_name(node, bufnr)
-			if command and OPAQUE_COMMANDS(command) then
-				return EMPTY
-			end
-			if mode == nil then
-				mode = node_mode(node, kind, flags.math, env, command, row, col)
-				if mode == "math" then
-					math_environment = env
+			elseif role == "delimiter" then
+				local start_row, start_col = node:start()
+				if start_row == row and start_col + 1 == col then
+					mode = mode or "math"
 				end
+			else
+				mode = mode or role
 			end
 		end
-		child = node
 	end
-	if mode == "math" then
-		return { math = true, align = ALIGN_ENVS(math_environment), bullets = false, tikzcd = math_environment == "tikzcd" }
+	if is_math(mode) then
+		return mode
 	end
-	return bullets and BULLETS or EMPTY
+	return bullets and "bullets" or "text"
 end
 
 local function context_ranges(bufnr, cursor_range)
@@ -249,23 +251,23 @@ local function parse_context(parser, bufnr, row, col, range)
 	local language_tree = language_at(parser, point)
 	while language_tree:lang() ~= "latex" do
 		if col ~= 0 then
-			return EMPTY
+			return "text"
 		end
 		local parent = language_tree:parent()
 		if not parent then
-			return EMPTY
+			return "text"
 		end
 		local tree = language_tree:tree_for_range(point)
 		if not tree then
-			return EMPTY
+			return "text"
 		end
 		local start_row, start_col = tree:root():start()
 		if start_row ~= row or start_col ~= col then
-			return EMPTY
+			return "text"
 		end
 		language_tree = parent
 	end
-	return classify(language_tree:node_for_range(point), bufnr, row, col)
+	return classify(language_tree:tree_for_range(point), point, bufnr, row, col)
 end
 
 local cache = {}
@@ -278,7 +280,7 @@ local function get_context()
 	local lang = ts.language.get_lang(api.nvim_get_option_value("filetype", { buf = bufnr }))
 	local parser = lang and ts.get_parser(bufnr, lang)
 	if not parser then
-		return EMPTY
+		return "text"
 	end
 	local range = cache.row == row and cache.range or { row, row + 1 }
 	if cache.bufnr == bufnr and cache.tick == tick and cache.row == row and cache.col == col and cache.parser == parser
@@ -289,7 +291,7 @@ local function get_context()
 	local parsed, context = pcall(parse_context, parser, bufnr, row, col, range)
 	if not parsed then
 		vim.notify_once("nvim-math-snippets: context detection failed: " .. tostring(context), vim.log.levels.WARN)
-		return EMPTY
+		return "text"
 	end
 	cache.bufnr, cache.tick, cache.row, cache.col = bufnr, tick, row, col
 	cache.parser, cache.range, cache.context = parser, range, context
@@ -375,13 +377,13 @@ local function in_beamer()
 	return result
 end
 
-local M = {
-	in_math = mkcond(function () return get_context().math end),
-	in_text = mkcond(function () return not get_context().math end),
-	in_align = mkcond(function () return get_context().align end),
-	in_bullets = mkcond(function () return get_context().bullets end),
-	in_tikzcd = mkcond(function () return get_context().tikzcd end),
+local in_math = mkcond(function () return is_math(get_context()) end)
+
+return {
+	in_math = in_math,
+	in_text = -in_math,
+	in_align = mkcond(function () return get_context() == "align" end),
+	in_bullets = mkcond(function () return get_context() == "bullets" end),
+	in_tikzcd = mkcond(function () return get_context() == "tikzcd" end),
 	in_beamer = mkcond(in_beamer)
 }
-
-return M

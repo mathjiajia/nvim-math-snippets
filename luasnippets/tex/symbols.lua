@@ -1,21 +1,23 @@
 local triggers = require("math-snippets.triggers")
 local tex = require("math-snippets.latex")
 
-local gate, pattern = triggers.gate, triggers.pattern
+local pattern = triggers.pattern
+local word_start = require("luasnip.extras.conditions.expand").word_trig_condition
 
 local math_opts = { condition = tex.in_math, show_condition = tex.in_math }
+local word_opts = { condition = word_start * tex.in_math, show_condition = tex.in_math }
 
-local function capture_snippet(trig, name, max_len, render, context)
+local function capture_snippet(trig, name, max_len, body, context)
 	context = context or {}
 	context.trig, context.name, context.hidden = trig, name, true
 	context.trigEngine, context.trigEngineOpts = pattern, { max_len = max_len }
-	return s(context, f(function (_, snip) return render(snip.captures) end), math_opts)
+	return s(context, body, context.wordTrig == false and math_opts or word_opts)
 end
 
 local function formatted(template)
-	return function (captures)
-		return template:format(captures[1])
-	end
+	return f(function (_, snip)
+		return template:format(unpack(snip.captures))
+	end)
 end
 
 local function arrow_snippet(trig, name, command)
@@ -26,64 +28,39 @@ local function arrow_snippet(trig, name, command)
 			end
 			return sn(nil, { t("\\" .. command .. " ") })
 		end)
-	}, math_opts
-	)
+	}, math_opts)
 end
 
 local autosnips = {
-	capture_snippet("O([A-NP-Za-z])", "local ring, structure sheaf", 2, function (captures)
-		return "\\mathcal{O}_{" .. captures[1] .. "}"
-	end, { wordTrig = false }
+	capture_snippet(
+		"O([A-NP-Za-z])", "local ring, structure sheaf", 2, formatted("\\mathcal{O}_{%s}"), { wordTrig = false }
 	),
 
-	s({ trig = "MK", name = "Mori-Kleiman cone", hidden = true }, { t("\\cNE("), i(1), t(")") }, math_opts),
+	s({ trig = "MK", name = "Mori-Kleiman cone", hidden = true }, { t("\\cNE("), i(1), t(")") }, word_opts),
 
-	capture_snippet("([QRZ])P", "positive", 2, function (captures)
-		return "\\mathbb{" .. captures[1] .. "}^{>0}"
-	end, { wordTrig = false }
-	),
+	capture_snippet("([QRZ])P", "positive", 2, formatted("\\mathbb{%s}^{>0}"), { wordTrig = false }),
+	capture_snippet("([QRZ])N", "negative", 2, formatted("\\mathbb{%s}^{<0}"), { wordTrig = false }),
+	capture_snippet("([qr])le", "linearly equivalent", 3, f(function (_, snip)
+		return "\\sim_{\\mathbb{" .. snip.captures[1]:upper() .. "}}"
+	end), { wordTrig = false }),
 
-	capture_snippet("([QRZ])N", "negative", 2, function (captures)
-		return "\\mathbb{" .. captures[1] .. "}^{<0}"
-	end, { wordTrig = false }
-	),
-
-	capture_snippet("([qr])le", "linearly equivalent", 3, function (captures)
-		return "\\sim_{\\mathbb{" .. string.upper(captures[1]) .. "}}"
-	end, { wordTrig = false }
-	),
-
-	s({ trig = "\\varpii", name = "\\varpi_i", hidden = true }, { t("\\varpi_{i}") }, math_opts),
-	s({ trig = "\\varphii", name = "\\varphi_i", hidden = true }, { t("\\varphi_{i}") }, math_opts),
+	s({ trig = "\\varpii", name = "\\varpi_i", hidden = true }, { t("\\varpi_{i}") }, word_opts),
+	s({ trig = "\\varphii", name = "\\varphi_i", hidden = true }, { t("\\varphi_{i}") }, word_opts),
 	capture_snippet("\\([xX])ii", "\\xi_{i}", 4, formatted("\\%si_{i}")),
 	capture_snippet("\\([pP])ii", "\\pi_{i}", 4, formatted("\\%si_{i}")),
 	capture_snippet("\\([pP])hii", "\\phi_{i}", 5, formatted("\\%shi_{i}")),
 	capture_snippet("\\([cC])hii", "\\chi_{i}", 5, formatted("\\%shi_{i}")),
 	capture_snippet("\\([pP])sii", "\\psi_{i}", 5, formatted("\\%ssi_{i}")),
 
-	capture_snippet("(%a)(%d)", "auto subscript 1", 2, function (captures)
-		return ("%s_%s"):format(captures[1], captures[2])
-	end, { desc = "Subscript with a single number.", wordTrig = false }
-	),
-
-	capture_snippet("(%a)_(%d%d)", "auto subscript 2", 4, function (captures)
-		return ("%s_{%s}"):format(captures[1], captures[2])
-	end, { desc = "Subscript with two numbers.", wordTrig = false }
-	),
-
-	capture_snippet("(%a)ii", "alph i", 3, function (captures)
-		return captures[1] .. "_{i}"
-	end, { wordTrig = false }
-	),
-
-	capture_snippet("(%a)jj", "alph j", 3, function (captures)
-		return captures[1] .. "_{j}"
-	end, { wordTrig = false }
-	),
-
-	capture_snippet("(%a)p(%d)", "x[n+1]", 3, function (captures)
-		return captures[1] .. "_{n+" .. captures[2] .. "}"
-	end),
+	capture_snippet("(%a)(%d)", "auto subscript 1", 2, formatted("%s_%s"), {
+		desc = "Subscript with a single number.", wordTrig = false
+	}),
+	capture_snippet("(%a)_(%d%d)", "auto subscript 2", 4, formatted("%s_{%s}"), {
+		desc = "Subscript with two numbers.", wordTrig = false
+	}),
+	capture_snippet("(%a)ii", "alph i", 3, formatted("%s_{i}"), { wordTrig = false }),
+	capture_snippet("(%a)jj", "alph j", 3, formatted("%s_{j}"), { wordTrig = false }),
+	capture_snippet("(%a)p(%d)", "x[n+1]", 3, formatted("%s_{n+%s}")),
 
 	s(
 		{ trig = "tss", name = "text subscript", wordTrig = false, hidden = true }, { t("_{\\mathrm{"), i(1), t("}}") },
@@ -101,12 +78,14 @@ local autosnips = {
 	s({ trig = "-->", name = "⟶", priority = 500, wordTrig = false, hidden = true }, t([[\longrightarrow ]]), math_opts),
 	s({ trig = "<->", name = "↔", priority = 500, wordTrig = false, hidden = true }, t([[\leftrightarrow ]]), math_opts),
 
-	s({ trig = "ar", name = "normal arrows", hidden = true }, { t("\\ar["), i(1), t("]") }, { condition = tex.in_tikzcd }),
+	s({ trig = "ar", name = "normal arrows", hidden = true }, { t("\\ar["), i(1), t("]") }, {
+		condition = word_start * tex.in_tikzcd
+	}),
 	arrow_snippet("rmap", "rational map arrow", "dashrightarrow"),
 	arrow_snippet("emb", "embedding map arrow", "hookrightarrow")
 }
 
-local greek_specs = {
+local symbols = {
 	[";a"] = [[\alpha]],
 	[";b"] = [[\beta]],
 	[";c"] = [[\chi]],
@@ -142,10 +121,8 @@ local greek_specs = {
 	[";U"] = [[\Upsilon]],
 	[";W"] = [[\Omega]],
 	[";X"] = [[\Xi]],
-	[";Y"] = [[\Psi]]
-}
+	[";Y"] = [[\Psi]],
 
-local symbol_specs = {
 	inn = [[\in ]],
 	["!in"] = [[\not\in ]],
 	[";A"] = [[\forall]],
@@ -209,42 +186,44 @@ local operator_specs = {
 	"int", "ker", "log", "max", "min", "perp", "sec", "sin", "star", "tan", "Gr", "Quot"
 }
 
-local symbols = {}
-for _, specs in ipairs({ greek_specs, symbol_specs }) do
-	for trig, command in pairs(specs) do
-		symbols[trig] = { command = command, word_start = false }
-	end
-end
-for _, name in ipairs(operator_specs) do
-	symbols[name] = { command = "\\" .. name, word_start = true }
-end
-
-local longest_trigger = 0
 local endings = {}
-for trig in pairs(symbols) do
-	longest_trigger = math.max(longest_trigger, #trig)
-	local last = trig:byte(-1)
-	endings[last] = endings[last] or {}
-	endings[last][trig:byte(-2)] = true
+local function index_symbol(trig, blocked)
+	local node = endings
+	for pos = #trig, 1, -1 do
+		local byte = trig:byte(pos)
+		node[byte] = node[byte] or {}
+		node = node[byte]
+	end
+	node.trigger, node.blocked = trig, blocked
 end
 
-local function longest_symbol(line_to_cursor)
-	for length = math.min(longest_trigger, #line_to_cursor), 1, -1 do
-		local trig = line_to_cursor:sub(-length)
-		local symbol = symbols[trig]
-		if symbol then
-			local before = line_to_cursor:sub(-length - 1, -length - 1)
-			local after_backslash = before == "\\" and vim.startswith(symbol.command, before .. trig)
-			local inside_word = symbol.word_start and before:find("[%w_]") ~= nil
-			if not after_backslash and not inside_word then
-				return trig, {}
-			end
-		end
-	end
+local slash = triggers.class_bytes("\\")
+for trig, command in pairs(symbols) do
+	index_symbol(trig, vim.startswith(command, "\\" .. trig) and slash)
+end
+
+local word_or_slash = triggers.class_bytes("[\\%w_]")
+for _, name in ipairs(operator_specs) do
+	symbols[name] = "\\" .. name
+	index_symbol(name, word_or_slash)
 end
 
 local function symbol_trigger()
-	return gate(endings, longest_symbol)
+	return function (line)
+		local node, match = endings, nil
+		for pos = #line, 1, -1 do
+			node = node[line:byte(pos)]
+			if not node then
+				break
+			end
+			if node.trigger and not (node.blocked and node.blocked[line:byte(pos - 1)]) then
+				match = node.trigger
+			end
+		end
+		if match then
+			return match, {}
+		end
+	end
 end
 
 table.insert(autosnips, s({
@@ -256,7 +235,7 @@ table.insert(autosnips, s({
 	wordTrig = false,
 	hidden = true
 }, f(function (_, snip)
-	return symbols[snip.trigger].command
+	return symbols[snip.trigger]
 end), math_opts))
 
 return nil, autosnips

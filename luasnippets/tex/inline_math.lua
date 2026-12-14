@@ -27,44 +27,39 @@ local function surround_with_inline_math(_, snip)
 	return captures[1] .. "\\(" .. captures[2] .. "\\)" .. captures[3] .. captures[4]
 end
 
-local SPACE = {}
-for byte = 0, 255 do
-	if string.char(byte):find("^%s") then
-		SPACE[byte] = true
-	end
-end
+local SPACE = triggers.class_bytes("%s")
+local LETTER = triggers.class_bytes("[a-zA-Z]")
+local previous_line, previous_start
 
-local previous_line, previous_tail
-
-local function whitespace_tail(line_to_cursor)
-	if line_to_cursor == previous_line then
-		return previous_tail
+local function leading_space(line)
+	if line == previous_line then
+		return previous_start
 	end
-	previous_line, previous_tail = line_to_cursor, nil
-	local last = #line_to_cursor
-	local token_end = last
-	while token_end > 0 and SPACE[line_to_cursor:byte(token_end)] do
-		token_end = token_end - 1
+	previous_line, previous_start = line, nil
+	local last = #line
+	while last > 0 and SPACE[line:byte(last)] do
+		last = last - 1
 	end
-	if token_end == last then
-		return nil
-	end
-	local space = token_end
-	while space > 0 and not SPACE[line_to_cursor:byte(space)] do
+	local space = last
+	while space > 0 and not SPACE[line:byte(space)] do
 		space = space - 1
 	end
-	if space > 0 then
-		previous_tail = line_to_cursor:sub(space)
+	if space == 0 then
+		return
 	end
-	return previous_tail
+	if last - space > 4 and not LETTER[line:byte(last)] and not LETTER[line:byte(last - 1)] then
+		return
+	end
+	previous_start = space
+	return space
 end
 
 local function whitespace_pattern(trig)
 	local anchored = "^" .. trig .. "$"
 	return gate(SPACE, function (line_to_cursor)
-		local tail = whitespace_tail(line_to_cursor)
-		if tail then
-			return matched(tail, tail:find(anchored))
+		local start = leading_space(line_to_cursor)
+		if start then
+			return matched(line_to_cursor, line_to_cursor:find(anchored, start))
 		end
 	end)
 end
@@ -89,7 +84,7 @@ local autosnips = {
 	s({
 		trig = "mk",
 		name = "inline math",
-		desc = "Insert inline Math Environment.",
+		desc = "Insert inline math.",
 		hidden = true,
 		condition = tex.in_text
 	},

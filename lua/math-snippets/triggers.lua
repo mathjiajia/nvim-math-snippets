@@ -84,12 +84,16 @@ local function pattern(trig, opts)
 		jit.off(find)
 		return find
 	end
+	local bytes = class_bytes(last)
+	if not previous then
+		return gate(bytes, find)
+	end
 	local endings = {}
-	local before = previous and class_bytes(previous) or true
-	for byte in pairs(class_bytes(last)) do
+	local before = class_bytes(previous)
+	for byte in pairs(bytes) do
 		endings[byte] = before
 	end
 	return gate(endings, find)
 end
 
-return { gate = gate, matched = matched, pattern = pattern }
+return { class_bytes = class_bytes, gate = gate, matched = matched, pattern = pattern }

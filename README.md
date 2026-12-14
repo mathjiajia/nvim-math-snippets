@@ -1,10 +1,11 @@
 # nvim-math-snippets
 
-A [LuaSnip][luasnip] collection for TeX, Markdown, Python, Git commits, and TODO comments.
+This plugin provides [LuaSnip][luasnip] snippets for TeX, Markdown, Python,
+Git commits, and TODO comments. It targets Neovim 0.13 and LuaSnip 2.5.
 
-Targets Neovim 0.13 and LuaSnip 2.5.
+## Setup
 
-Example (with [lazy.nvim][lazy]):
+With [lazy.nvim][lazy], enable autosnippets and load the collection as follows.
 
 ```lua
 {
@@ -16,21 +17,17 @@ Example (with [lazy.nvim][lazy]):
             enable_autosnippets = true,
         })
         require("luasnip.loaders.from_lua").lazy_load({})
-        -- other configuration
     end,
 }
 ```
 
-These snippets do not require `jsregexp`. The `eqref` snippet opens LSP completion
-when `blink.cmp` is available; Blink is optional.
+You can use all snippets without `jsregexp`. If you have `blink.cmp`, the
+`eqref` snippet opens LSP completion.
 
-Visual-selection snippets use LuaSnip's `LS_SELECT_RAW`. Configure
-`cut_selection_keys` in LuaSnip to choose the visual-mode mapping that stores the
-selection for the next snippet.
+To wrap selected text, set `cut_selection_keys` in LuaSnip. Use that mapping
+in Visual mode to store the selection in `LS_SELECT_RAW` for the next snippet.
 
-## TeX snippet organization
-
-The files in `luasnippets/tex/` are grouped by use:
+## TeX snippets
 
 | File | Contents |
 | --- | --- |
@@ -40,29 +37,18 @@ The files in `luasnippets/tex/` are grouped by use:
 | [expressions.lua](luasnippets/tex/expressions.lua) | Fractions, limits, sums/products, sequences, cohomology, delimiters, and commands around selections or preceding expressions |
 | [inline_math.lua](luasnippets/tex/inline_math.lua) | Inline math, automatic wrapping of variables, and spacing after math |
 
-The grouping also keeps shared imports together: `expressions.lua` owns the
-visual-selection snippets, while `inline_math.lua` owns the whitespace trigger
-engine and spacing callbacks. Imports are grouped at each file's top; optional
-Blink completion is loaded only when entering a reference.
+LuaSnip loads the files in `luasnippets/tex/` directly. The shared helpers in
+`lua/math-snippets/` check the cursor context and match triggers.
 
-LuaSnip loads these files directly. Shared context detection and pattern trigger
-matching live in `lua/math-snippets/`; the visual-selection helper is local to
-`expressions.lua`. Most bounded patterns search the end of the line in place.
-Frontiers and position captures use a separate suffix to preserve LuaSnip’s
-matching rules. Capture tables are allocated only on a match. The inline-math
-rules share a scan of the last token and its trailing whitespace. Command guards
-check for an existing backslash before checking math context.
+LuaSnip checks autosnippets on each keystroke. For patterns with a predictable
+ending, the matcher checks the last one or two bytes before running the pattern.
+Bounded patterns search the end of the line. Patterns with frontiers or position
+captures use a separate substring so the start position counts as a boundary.
+The inline math rules share one scan of the last token and trailing whitespace.
 
-LuaSnip tries every autosnippet on each keystroke. When the last one or two items
-of a trigger are single-character classes, a table lookup rejects lines that
-cannot match before any pattern runs. LuaJIT compiles this lookup, and the
-patterns behind it run interpreted. LuaJIT cannot compile `string.find()` with a
-pattern.
-
-Greek letters, operator names, and most fixed symbols in `symbols.lua` share
-one hidden autosnippet that checks the longest suffix first. The arrows `->`,
-`2>`, `-->`, and `<->` keep their lower LuaSnip priorities so personal snippets
-can override them. These arrows are also hidden from completion.
+One hidden autosnippet matches Greek letters, operator names, and most fixed
+symbols. It tries the longest match first. The hidden arrows `->`, `2>`, `-->`,
+and `<->` have lower priorities so your snippets can override them.
 
 ## General conditions
 
@@ -71,10 +57,7 @@ can override them. These arrows are also hidden from completion.
 | Condition | When it matches |
 | --- | --- |
 | `on_top` | The cursor is in the first three lines |
-| `show_line_begin` | The line before the cursor contains only indentation and at most one token; used for completion visibility |
-
-`math-snippets.latex` contains the LaTeX-specific conditions, including Beamer
-detection.
+| `show_line_begin` | Completion appears when at most one token precedes the cursor on the line |
 
 ## LaTeX conditions
 
@@ -89,95 +72,79 @@ cursor's LaTeX context:
 | `in_bullets` | Text in environment names containing `itemize`, `enumerate`, or `description`                |
 | `in_tikzcd`  | Math in a `tikzcd` environment                                                               |
 
-The nearest math/text scope takes precedence: `\text{...}` disables math snippets,
-while explicit math nested inside it enables them again.
-Command names containing `text`, `emph`, `operatorname`, or `tag`, or ending in
-`box`, disable math snippets, as do the exact commands `SI`, `si`, `qty`, `unit`,
-and `num`.
-`textcolor` and `textwidth` preserve the surrounding mode; `boxed` remains math.
-Comments, verbatim/code regions, labels (including `\zlabel` / `\zcref`), citation
-keys, paths, and environment names disable the positive conditions.
-Array column specifications and `alignat` / `alignedat` column counts are excluded.
-Explicit math in theorem titles and citation notes is supported.
-`in_text` remains a complement, not a test for prose: it can be true in these regions.
+The innermost scope determines the mode. For example, `\text{...}` switches
+to text inside a formula. A formula inside that argument switches back to math.
+Closing an argument, formula, or environment restores the enclosing mode.
 
-Environment names may span lines, and starred and custom variants in these name
-families are recognized. Other math environment names match `math`, `equation`,
-`multline`, `gather`, or `tikzcd`.
-The numbering wrapper `subequations` does not enable math by itself.
-`gather`, `gathered`, and `multline` are math but do not match `in_align`, because
-the snippets using that condition insert `&`.
-Closing a text argument resumes the enclosing math scope; closing a formula or
-environment leaves its scope immediately.
+Commands switch to text if their names contain `text`, `emph`, `operatorname`,
+or `tag`, or end in `box`. The same rule applies to `SI`, `si`, `qty`, `unit`,
+and `num`. The commands `textcolor` and `textwidth` preserve the current mode.
+You can use math snippets inside `\boxed{...}` in math mode.
 
-Detection uses Neovim's native [Tree-sitter API][treesitter-api], with synchronous
-parsing and one shared result per buffer change and cursor position. A cursor
-move reuses the existing tree when the new row and its injections are valid.
-When a parse is needed with active highlighting, it covers every window
-showing the buffer in the current tab, plus the cursor line. This preserves the
-injected trees needed for highlighting. Without a highlighter, only the cursor
-line's injections are requested.
-No active highlighter is needed for the LaTeX conditions. Detection skips
-injected comments when it looks up the language at the cursor. Neovim parses
-each injected comment as a separate tree, so the full lookup tests every comment
-in the buffer. Comments are never math, so detection gives the same result with
-or without the `comment` parser.
-LaTeX injected into Markdown works when the host parsers and injection queries
-are installed; the host buffer is never forced through the LaTeX parser.
+Only `in_text` matches in comments, verbatim regions, code, labels, citation
+keys, paths, and environment names. This includes `\zlabel` and `\zcref`,
+array column specifications, and column counts for `alignat` and `alignedat`.
+Explicit math works in theorem titles and citation notes.
 
-Install the `latex` parser, and `markdown` / `markdown_inline` for Markdown math.
-With the current [`nvim-treesitter` main branch][treesitter], parser installation uses:
+Environment names can span lines. The matcher recognizes starred forms and
+custom names that contain the strings in the table or `math`, `equation`,
+`multline`, `gather`, or `tikzcd`. The `subequations` wrapper preserves the
+current mode. The `in_align` snippets insert `&`, so they skip `gather`,
+`gathered`, and `multline`. To change the naming rules, edit
+`lua/math-snippets/latex.lua`. The plugin does not expand TeX macros.
+
+### Tree-sitter setup
+
+Install the `latex` parser. For math in Markdown, install `markdown` and
+`markdown_inline` and their injection queries. With the
+[`nvim-treesitter` main branch][treesitter], run
 
 ```lua
 require("nvim-treesitter").install({ "latex", "markdown", "markdown_inline" })
 ```
 
-Follow that plugin's current Neovim requirements and run `:TSUpdate` when updating it.
-Parsers installed by other managers also work with the appropriate Tree-sitter
-filetype mappings. The module uses those mappings directly; TeX filetypes such as
-`tex` and `plaintex` should already resolve to `latex` in your editor setup.
+Run `:TSUpdate` when you update `nvim-treesitter`. Other parser managers work
+if Neovim maps your TeX filetypes, such as `tex` and `plaintex`, to `latex`.
 
-Missing/unavailable parsers safely return false for positive conditions.
-Unexpected context-detection errors produce a warning once per distinct message;
-positive conditions still return false, and subsequent calls retry detection.
-Incomplete formulas are recognized when Tree-sitter recovers a math node with a
-missing closer.
-Malformed input that only produces `ERROR` nodes, such as an unmatched `\begin`,
-may not be recognized until the surrounding syntax is completed.
-Custom TeX macros and environments are not expanded; names follow these family
-heuristics, which can be adjusted in `lua/math-snippets/latex.lua` if needed.
+The plugin uses [Neovim's Tree-sitter API][treesitter-api] with or without
+highlighting. It checks the host parser for injected LaTeX and skips injected
+comments. Conditions share a result until the buffer changes, the cursor moves,
+or the parser becomes invalid. A cursor move reuses the tree if the new row
+and its injections are valid.
+
+When the plugin needs to parse, it parses synchronously. It requests injections
+for the cursor line and, if highlighting is active, for every window that shows
+the buffer in the current tab.
+
+If the parser is missing or detection fails, only `in_text` returns true.
+The plugin warns once per distinct error and retries on the next call.
+An unfinished formula counts as math if Tree-sitter finds a math node with
+a missing closing delimiter. An unmatched `\begin` may produce only an
+`ERROR` node until you complete the environment.
 
 ## Beamer snippets
 
-`require("math-snippets.latex").in_beamer`, used by `bfr` and `bbl`, checks the
-first `\documentclass` declaration in the current buffer. Detection supports
-multiline declarations, options, and declarations nested inside commands.
-Buffers without the literal `\documentclass` skip parsing and the query.
-Otherwise Tree-sitter checks the syntax node at each occurrence, in order,
-until one is a declaration with a class path.
-Results are cached per buffer until its text changes. Results obtained by parsing
-also expire when the parser is invalidated. Unloading a buffer clears its cache
-entry. Unexpected detection failures warn once and remain retryable without
-editing the buffer.
+The `bfr` and `bbl` snippets use `require("math-snippets.latex").in_beamer`.
+It checks whether the first `\documentclass` declaration in the current buffer
+names `beamer`. It accepts options, multiline declarations, and declarations
+inside commands. It does not follow included files or class inheritance.
 
-For an included file or a custom class, set a buffer-local override:
+For an included file or a custom class, set `vim.b.math_snippets_beamer` to
+`true` to enable Beamer snippets or `false` to disable them. Set it to `nil`
+to restore automatic detection.
 
-```lua
-vim.b.math_snippets_beamer = true   -- Enable Beamer snippets
-vim.b.math_snippets_beamer = false  -- Disable Beamer snippets
-vim.b.math_snippets_beamer = nil    -- Use automatic detection
-```
+Automatic detection returns false if the filetype does not map to `latex`,
+the parser is missing, or the buffer has no declaration. It skips parsing
+when the buffer contains no literal `\documentclass`.
 
-Without an override, an unavailable parser or absent class declaration returns
-false. Automatic detection only runs when the buffer's filetype maps to `latex`;
-other buffers keep their host parser. It examines the current buffer and does not
-expand TeX macros or resolve class inheritance. The first declaration in source
-order determines the class.
+The plugin caches the result until the buffer changes or unloads. Parser
+invalidation also clears results that required parsing. If detection fails,
+the plugin warns once and retries on the next call.
 
 ## Tests
 
-The test harness is kept locally in the Git-ignored `tests/` directory. If it is
-missing, restore the historical suites from this repository's history:
+Git ignores the local `tests/` directory. If you need the older suites, restore
+them with this command.
 
 ```sh
 git archive 27ff3dc tests | tar -x
@@ -197,9 +164,9 @@ nvim --headless -u NONE -i NONE -l tests/run.lua
 
 The runner discovers the installed dependency roots, then passes explicit runtime
 paths to fresh processes for the condition, snippet, and integration suites.
-User configuration and plugin startup are disabled; state, cache, data, and logs
-use a temporary directory. Dependencies are not downloaded. To select dependency
-roots yourself, repeat `--runtimepath` for LuaSnip, parsers, and queries:
+The runner skips user configuration and plugin startup. It stores state, cache,
+data, and logs in a temporary directory. To specify dependency paths,
+repeat `--runtimepath` for LuaSnip, parsers, and queries:
 
 ```sh
 nvim --headless -u NONE -i NONE -l tests/run.lua \
@@ -222,15 +189,9 @@ paths, which must still exist. It verifies file contents, symlink targets, and t
 dependency inventory before running tests, including optional `jsregexp` artifacts
 when installed. File fingerprints identify dependencies that lack version metadata.
 
-The condition suite exercises real parser trees, nested contexts, cursor boundaries,
-fresh edits, parser recovery, filetype and language-mapping changes, and Markdown
-and custom LaTeX injections without starting a highlighter. The snippet suite checks
-trigger guards, dynamic expansions, visual selections, and optional completion.
-The integration suite types into an embedded Neovim editor, waits for actual input
-events, and checks jumps, spacing, movement, buffer changes, and undo/redo. Input
-failures produce a nonzero exit with the expected state and recent event trace.
-An injected-error scenario also verifies that displayed Lua autocmd errors fail
-the integration tests.
+The suites check parser contexts, snippet expansion, and real input in an
+embedded Neovim instance. Input failures report the expected state and recent
+events.
 
 For an individual suite, replace `tests/run.lua` in the headless command with
 `tests/latex.lua`, `tests/snippets.lua`, or `tests/integration.lua`, with the same
@@ -244,26 +205,22 @@ nvim --headless -u NONE -i NONE -l tests/run.lua --benchmark
 nvim --headless -u NONE -i NONE -l tests/run.lua --benchmark 8abb907
 ```
 
-The benchmark reports separate workloads: unmatched prose ending in punctuation
-or whitespace at 80, 500, and 2,000 bytes; successful literal and capture-based math
-triggers with context classification; and a one-character edit followed by
-reparsing and matching in a 900-line buffer with a highlighter attached. Expected
-matches, captures, and parser invalidation are checked outside timed operations.
-It reports medians from five warmed rounds, alternating version order when
-comparing revisions. Expansion and redraw are excluded, and there are no timing
-pass/fail thresholds. The edit workload includes buffer mutation and parsing
-demanded by matching. Comparing an older revision that uses ECMA triggers requires
-`jsregexp` for that revision. To run only timings, use `tests/benchmark.lua` directly
-with an optional baseline revision.
+The benchmark measures unmatched prose, long whitespace and digit sequences,
+successful math triggers, and Beamer detection. The edit cases include buffer
+changes and parsing in a 900-line buffer. The math edit case uses highlighting.
+
+Each result is the median of five rounds after warmup. Comparisons alternate
+the version order. The benchmark checks matches and parser invalidation outside
+the timed operations. It excludes expansion and redraw and sets no time limits.
+Older revisions with ECMA triggers require `jsregexp`. To skip the correctness
+suites, run `tests/benchmark.lua` with an optional baseline revision.
 
 ## Acknowledgements
 
-Inspired by
+[luasnip-latex-snippets.nvim](https://github.com/evesdropper/luasnip-latex-snippets.nvim)
+and [latex-snippets](https://github.com/gillescastel/latex-snippets) inspired this collection.
 
-- [luasnip-latex-snippets.nvim](https://github.com/evesdropper/luasnip-latex-snippets.nvim)
-- [latex-snippets](https://github.com/gillescastel/latex-snippets)
-
-The visual-selection helper in `luasnippets/tex/expressions.lua` is adapted from
+The selection helper in `luasnippets/tex/expressions.lua` adapts the example in
 [ejmastnak's LuaSnip guide](https://ejmastnak.com/tutorials/vim-latex/luasnip/).
 
 [lazy]: https://github.com/folke/lazy.nvim
